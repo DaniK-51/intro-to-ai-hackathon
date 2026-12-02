@@ -124,6 +124,11 @@ evaluation block: `demo/edge_closure_detour.solution.json`,
 
 ## Verification summary
 
+The [full paired benchmark report](benchmark_results/README.md) is the
+current end-to-end result. The integration observations below are retained
+for context. In particular, the published CLI sweep reports 40.13 minutes
+for the 17.61 km Tabu winner on `easy_morning_s11`.
+
 - All nine `benchmarks_v2/reference` fixtures replayed through the
   official `evaluate()` match the expected metrics; the three closure
   maneuvers are pinned: detour (log at minute 2, node X), closure at
