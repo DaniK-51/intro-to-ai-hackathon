@@ -1,15 +1,15 @@
-# Участник 2 — Optimization / Tabu Search
+# Iuliana Giliazutdinova — Optimization / Tabu Search
 
-Реализация с нуля по `00_TEAM_PLAN.md` и `02_OPTIMIZATION.md`. Используется только стандартная библиотека Python 3. Модуль не зависит от предыдущего CityFlow, GA, внешних оптимизаторов, собственных функций allocation/routing/simulation или от benchmark.py.
+Implemented from scratch according to `00_TEAM_PLAN.md` and `02_OPTIMIZATION.md`. Only the Python 3 standard library is used. The module does not depend on the previous CityFlow implementation, GA, external optimizers, custom allocation/routing/simulation functions, or benchmark.py.
 
-## Что передать интегратору (участник 4)
+## Files to hand over to the integrator (Daniyar Fairushin)
 
-- `optimization.py` — единственный новый production-модуль, положить рядом с `allocation.py`, `routing.py` и `simulation.py`.
-- `tests/test_optimization.py` — автономные unit-тесты интерфейса.
-- `benchmark_smoke.py`, CSV и `TEST_REPORT.md` — воспроизводимая отдельная проверка с оригинальным оценщиком (режим планов остановок).
-- `DEFENSE.md` — пояснение алгоритма и иллюстрация для участника 5.
+- `optimization.py` — the only new production module; place it alongside `allocation.py`, `routing.py`, and `simulation.py`.
+- `tests/test_optimization.py` — standalone unit tests of the interface.
+- `benchmark_smoke.py`, CSV files, and `TEST_REPORT.md` — a reproducible, separate verification using the original evaluator (stop-plan-only mode).
+- `DEFENSE.md` — an explanation of the algorithm and an illustration for Member 5.
 
-### Контракт
+### Interface contract
 
 ```python
 from optimization import improve
@@ -17,16 +17,16 @@ from optimization import improve
 candidates = improve(case, plan, router, seed=42, budget=2000)
 ```
 
-- `case`: исходный v2 JSON, в частности `stations`, `trucks`, `deadline_minutes`.
-- `plan`: mapping `truck_id -> list[Transfer]`. Transfer — объект с атрибутами `id`, `from_station_id`, `to_station_id`, `count` (например, dataclass или namedtuple участника 1). Уникальные идентификаторы; объекты не модифицируются. Пустые маршруты можно не включать во входной словарь.
-- `router.path(from_node, to_node, closed_edges=frozenset())` возвращает объект `Path` с атрибутами `edge_ids`, `minutes`, `distance_km` или `None`. Только пустое множество закрытий передаётся при статической оценке. Веса текущего периода выбирает маршрутизатор; `optimization.py` их не заменяет.
-- Возвращается список максимум из 5 разных кандидатов, отсортированный по статическому `(distance_km, makespan_minutes)`; при равенстве — лексикографически по внутренним индексам перевозок в порядке отсортированных ID фургонов. Каждый кандидат включает все фургоны, даже пустые, и содержит новые списки. Сами объекты Transfer разделяются как read-only (согласно контракту списков), поэтому их не нужно редактировать при симуляции.
-- Исходный Greedy не включается в кандидатов, так как CLI оценивает его отдельно. Могут вернуться более дорогие или равные статически кандидаты: на динамическом графе рейтинг может измениться. Пустой список при отсутствии допустимых отличных планов или нулевом бюджете — нормальный результат.
-- Некорректный исходный план (дубликаты ID, неизвестные станции/фургоны, неполное перераспределение, неверная вместимость, ненулевой initial_load, статическая недостижимость или превышение дедлайна) вызывает `ValueError`. Это ожидается только при нарушении предпосылки о корректном Greedy. Неверный тип Plan вызывает `TypeError`. Не скрывать такие ошибки в интеграции.
+- `case`: the original v2 JSON, particularly `stations`, `trucks`, and `deadline_minutes`.
+- `plan`: a mapping `truck_id -> list[Transfer]`. Transfer is an object with the attributes `id`, `from_station_id`, `to_station_id`, and `count` (for example, Member 1's dataclass or namedtuple). Identifiers must be unique; the objects are not modified. Empty routes may be omitted from the input dictionary.
+- `router.path(from_node, to_node, closed_edges=frozenset())` returns a `Path` object with the attributes `edge_ids`, `minutes`, and `distance_km`, or `None`. Only an empty set of closures is passed during static evaluation. The router selects the weights for the current period; `optimization.py` does not replace them.
+- The function returns a list of up to five distinct candidates, sorted by the static `(distance_km, makespan_minutes)` score. Ties are resolved lexicographically by internal transfer indices, with vans ordered by their sorted IDs. Each candidate includes all vans, even those with empty routes, and contains new route lists. The Transfer objects themselves are shared as read-only objects (according to the route-list contract), so they should not be edited during simulation.
+- The original Greedy plan is not included in the candidates because the CLI evaluates it separately. Candidates with equal or higher static costs may be returned: their ranking may change on the dynamic graph. An empty list is a normal result when there are no distinct feasible plans or when the budget is zero.
+- An invalid initial plan (duplicate IDs, unknown stations or vans, incomplete rebalancing, invalid capacity, nonzero `initial_load`, static unreachability, or a missed deadline) raises `ValueError`. This is expected only if the assumption of a valid Greedy plan is violated. An invalid Plan type raises `TypeError`. Do not suppress these errors during integration.
 
-### Вызов в интеграции
+### Integration example
 
-Пример для команды (не заменяет `solve.py` участника 4):
+Example for the team (this does not replace Member 4's `solve.py`):
 
 ```python
 from allocation import build_greedy, to_stops
@@ -60,31 +60,31 @@ best = min(valid, key=lambda x: x[:3])
 # Save best[3] as Solution JSON and best[4] as a separate reroute log.
 ```
 
-Никакой статический score не подменяет результат `evaluate`. При полном Greedy выбранное решение не хуже Greedy по согласованному лексикографическому критерию, поскольку он тоже входит в сравнение. Это не означает, что любое решение быстрее по обеим метрикам.
+No static score replaces the result of `evaluate`. If the Greedy plan is complete, the selected solution is no worse than Greedy according to the agreed lexicographic criterion, because Greedy is also included in the comparison. This does not mean that every selected solution improves both metrics.
 
-## Алгоритм
+## Algorithm
 
-Состояние — упорядоченные последовательности уникальных целых перевозок по фургонам. Перевозка атомарна: pickup в исходной станции и drop того же количества в целевой станции. Между парами фургон пуст, поэтому проверка `count <= capacity` достаточна для вместимости. Проверка начальных суммарных объёмов гарантирует баланс и отсутствие нехватки запаса при любом порядке выполнения пар.
+A state consists of ordered sequences of unique, indivisible transfers assigned to vans. A transfer is atomic: pickup at the source station followed by drop-off of the same quantity at the destination station. The van is empty between transfer pairs, so checking `count <= capacity` is sufficient to enforce the capacity constraint. Checking the initial aggregate quantities ensures balance and sufficient stock regardless of the order in which the pairs are executed.
 
-Статическая оценка маршрута учитывает путь от начальной позиции к источнику первой пары, путь между источником и назначением каждой пары и подход от назначения предыдущей пары к источнику следующей. Нет дополнительных остановок или возврата на базу. Для каждой ноги используются именно `minutes` и `distance_km`, возвращённые `router.path`, в том числе если самый быстрый путь не самый короткий по километрам. Недостижимость, превышение вместимости и статического дедлайна исключают соседа. Суммарный пробег — сумма по фургонам, makespan — максимум времени маршрута. Сравнение по паре `(distance, makespan)` в этом порядке.
+The static route evaluation includes the path from the van's starting position to the source of the first pair, the path from source to destination within each pair, and the path from the previous pair's destination to the next pair's source. No extra stops or return to a depot are required. For each leg, the exact `minutes` and `distance_km` values returned by `router.path` are used, even when the fastest path is not the shortest in kilometers. Unreachable paths, capacity violations, and missed static deadlines exclude a neighbor. Total distance is the sum of the vans' distances, and makespan is the maximum route duration. Solutions are compared by the pair `(distance, makespan)`, in that order.
 
-На каждом шаге строится окрестность из трёх типов движений: перестановка пары внутри фургона (relocate), перенос пары между фургонами (relocate), обмен двумя парами (swap, включая внутри маршрута). Список ходов перемешивается с фиксированным seed, оценивается до 80 различных соседей за итерацию в пределах общего бюджета. Выбирается лучший допустимый из исследованных соседей (не обязательно всей окрестности); допустимо ухудшение относительно текущего состояния. Прямой обратный ход ограничивается tabu-памятью: запоминаем удалённые ориентированные связи между соседними перевозками, включая начало и конец маршрута каждого фургона, на 5 принятых ходов. Если новый ход добавляет такую связь, он запрещён, кроме случая строгого улучшения глобального лучшего score (aspiration). Текущий план и лучший план хранятся отдельно. Отдельный архив содержит до 5 лучших различных допустимых соседей, включая оценённых, но не принятых в траекторию. Исходный Greedy исключён из архива.
+At each step, the neighborhood consists of three move types: relocating a pair within a van's route, relocating a pair between vans, and swapping two pairs (including within the same route). The move list is shuffled using a fixed seed, and up to 80 distinct neighbors are evaluated per iteration within the overall budget. The best admissible neighbor among those examined (not necessarily the entire neighborhood) is selected; a deterioration relative to the current state is allowed. Direct reversal is restricted by tabu memory: removed directed adjacencies between neighboring transfers, including the start and end of each van's route, are remembered for five accepted moves. A move that restores such an adjacency is forbidden unless it strictly improves the global best score (aspiration). The current plan and the best plan are stored separately. A separate archive stores up to five of the best distinct feasible neighbors, including evaluated neighbors that were not accepted into the search trajectory. The original Greedy plan is excluded from the archive.
 
-### Настройки для первого интеграционного прогона
+### Settings for the first integration run
 
-| Параметр | Значение |
+| Parameter | Value |
 |---|---:|
 | `seed` | 42 |
-| `budget` | 2000 оценок соседей максимум |
-| `TABU_TENURE` | 5 принятых ходов |
-| `NEIGHBORS_PER_STEP` | 80 различных соседей максимум |
+| `budget` | At most 2000 neighbor evaluations |
+| `TABU_TENURE` | 5 accepted moves |
+| `NEIGHBORS_PER_STEP` | At most 80 distinct neighbors |
 | `MAX_CANDIDATES` | 5 |
-| Кэш стоимости маршрутов | 8192 записи LRU на запуск |
-| Допуск дедлайна | 1e-9 минуты (как у benchmark v2) |
+| Route-cost cache | 8192 LRU entries per run |
+| Deadline tolerance | 1e-9 minutes (as in benchmark v2) |
 
-Бюджет учитывает всех оценённых различных соседей внутри итерации (в том числе недопустимых и tabu). Повторная оценка состояния в другой итерации снова расходует бюджет; первичная оценка Greedy не считается соседом. Поиск завершается раньше, если нет ходов или ни один исследованный сосед не допустим. Seed действует при детерминированном роутере. Кэш путей по упорядоченной паре узлов локальный на запуск и сохраняет недостижимость; пересчитываются только затронутые маршруты. Не используется wall-clock как критерий остановки, поэтому число оценок воспроизводимо.
+The budget counts all distinct neighbors evaluated within an iteration, including infeasible and tabu neighbors. Evaluating a state again in another iteration consumes the budget again; the initial evaluation of the Greedy plan is not counted as a neighbor evaluation. The search stops early if no moves are available or none of the examined neighbors is admissible. The seed ensures reproducibility when the router is deterministic. The path cache is local to each run, keyed by ordered node pairs, and also stores unreachable results; only affected routes are recalculated. Wall-clock time is not used as a stopping criterion, so the number of evaluations is reproducible.
 
-## Запуск тестов
+## Running the tests
 
 ```bash
 python -m unittest discover -s tests -v
@@ -92,8 +92,8 @@ python benchmark_smoke.py /path/to/benchmarks_v2 --output smoke_results.csv
 python benchmark_smoke.py /path/to/benchmarks_v2 --all --output full_stop_plan_results.csv
 ```
 
-На Windows можно использовать `python benchmark_smoke.py benchmarks_v2 --output smoke_results.csv` после распаковки архива рядом с тестовым скриптом. Путь должен указывать на папку, содержащую исходный `benchmark.py` и `manifest.json`. Тесты не требуют сторонних пакетов. Тестовый адаптер читает сохранённые архивные Greedy-планы и возвращает объект Path через оригинальный RoadGraph. Для всех сравниваемых планов тестовый скрипт вызывает один и тот же оригинальный `evaluate` с отсутствующими `edge_ids`. Официальный оценщик самостоятельно строит быстрые пути и учитывает перекрытия. Этот режим измеряет качество планов остановок; **не является финальным командным full-solution benchmark** и не подтверждает собственную маршрутизацию или перепланирование участника 3/4. Результаты команды должны быть пересчитаны после интеграции.
+On Windows, `python benchmark_smoke.py benchmarks_v2 --output smoke_results.csv` can be used after extracting the archive alongside the test script. The path must point to the folder containing the original `benchmark.py` and `manifest.json`. The tests do not require third-party packages. The test adapter reads the archived Greedy plans and returns a Path object through the original RoadGraph. For every compared plan, the test script calls the same original `evaluate` function without `edge_ids`. The official evaluator independently constructs fast paths and handles closures. This mode measures stop-plan quality; **it is not the final team full-solution benchmark** and does not verify Member 3's or Member 4's own routing or replanning. The team's results must be recalculated after integration.
 
-## Ограничения
+## Limitations
 
-Фиксированы источники, назначения и объёмы исходных партий. Поиск не дробит/объединяет партии, не меняет общее распределение самокатов, не комбинирует загрузку нескольких партий одновременно, не оптимизирует сам путь по рёбрам и не использует будущие перекрытия. Tabu Search — эвристика, не гарантирующая глобальный оптимум. Время статической оценки отличается от фактического после перекрытий; именно для этого возвращаются несколько вариантов и сохраняется Greedy. Сначала протестированы контрактные заглушки, реальных командных модулей пока не было. Авторство и использование AI помощи нужно отражать по фактическому вкладу команды.
+The sources, destinations, and quantities of the original batches are fixed. The search does not split or merge batches, change the overall scooter allocation, combine loads from multiple batches at the same time, optimize the actual edge-level paths, or use future closures. Tabu Search is a heuristic and does not guarantee a global optimum. Static time estimates differ from actual times after closures; this is precisely why multiple candidates are returned and Greedy is retained. The initial tests used contract-compatible test doubles, as the actual team modules were not yet available. Authorship and the use of AI assistance should be reported according to the team's actual contributions.
