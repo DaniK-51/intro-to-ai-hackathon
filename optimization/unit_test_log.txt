@@ -1,0 +1,18 @@
+test_budget_and_path_cache (test_optimization.OptimizationTests.test_budget_and_path_cache) ... ok
+test_capacity_filter (test_optimization.OptimizationTests.test_capacity_filter) ... ok
+test_cross_route_relocation_improves (test_optimization.OptimizationTests.test_cross_route_relocation_improves) ... ok
+test_deadline_filter (test_optimization.OptimizationTests.test_deadline_filter) ... ok
+test_empty_plan (test_optimization.OptimizationTests.test_empty_plan) ... ok
+test_intra_route_reorder_improves (test_optimization.OptimizationTests.test_intra_route_reorder_improves) ... ok
+test_invalid_plans (test_optimization.OptimizationTests.test_invalid_plans) ... ok
+test_makespan_tie_break (test_optimization.OptimizationTests.test_makespan_tie_break) ... ok
+test_no_beneficial_move_and_temporary_worsening (test_optimization.OptimizationTests.test_no_beneficial_move_and_temporary_worsening) ... ok
+test_preservation_reproducibility_and_independence (test_optimization.OptimizationTests.test_preservation_reproducibility_and_independence) ... ok
+test_reverse_move_and_aspiration (test_optimization.OptimizationTests.test_reverse_move_and_aspiration) ... ok
+test_swap_improves (test_optimization.OptimizationTests.test_swap_improves) ... ok
+test_unreachable_filter (test_optimization.OptimizationTests.test_unreachable_filter) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.002s
+
+OK
