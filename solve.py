@@ -31,7 +31,8 @@ from typing import NamedTuple
 
 import allocation
 from benchmark_loader import load_benchmark
-from simulation import SimulationError, Status, simulate
+from simulation import SimulationError, simulate
+from statuses import Status
 
 
 class Candidate(NamedTuple):
@@ -142,14 +143,12 @@ def main(argv=None):
     parser.add_argument("case", type=Path)
     parser.add_argument("--method", choices=("greedy", "tabu"), default="greedy")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--budget", type=int, default=2000)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--verbose", action="store_true",
                         help="print event receipts and replans to the console")
     args = parser.parse_args(argv)
     case = json.loads(args.case.read_text(encoding="utf-8-sig"))
-    result = solve(case, method=args.method, seed=args.seed,
-                   budget=args.budget, verbose=args.verbose)
+    result = solve(case, method=args.method, seed=args.seed, verbose=args.verbose)
     if result["status"] != Status.OK:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 1

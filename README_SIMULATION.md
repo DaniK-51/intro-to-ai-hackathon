@@ -11,6 +11,7 @@ JSON for the official evaluator and the visualizer.
 | `simulation.py` | `simulate(case, stop_plan, router) -> (solution, reroute_log)` — the replay engine |
 | `solve.py` | CLI: build plans (greedy / tabu), replay, verify with `evaluate`, pick the winner |
 | `benchmark_loader.py` | Shared in-process loader for the official `benchmarks_v2/benchmark.py` |
+| `statuses.py` | Shared outcome vocabulary: `Status` (`ok` / `error` / `incomplete`) |
 | `routing_stub.py` | Temporary `make_router(case)` (fastest-path Dijkstra). Used only until `routing.py` lands; `solve.py` prefers `routing.py` automatically |
 | `tests/test_simulation.py`, `tests/test_solve.py` | Run with `python3 -m unittest discover -s tests -t .` |
 
@@ -38,8 +39,9 @@ python3 benchmarks_v2/benchmark.py evaluate \
     --output /tmp/introai-metrics.json
 ```
 
-Flags: `--seed` (default 42), `--budget` (tabu neighbor evaluations,
-default 2000), `--verbose` (print event receipts and replans).
+Flags: `--seed` (default 42), `--verbose` (print event receipts and
+replans). The tabu search budget is fixed at 2000 neighbor
+evaluations.
 
 Files written: the Solution JSON to `--output` and the reroute log
 next to it as `<solution>.reroutes.json` (`introai-solution.json` ->
@@ -56,7 +58,7 @@ candidates on top). Both metrics and the route sheets (`routes[].visits`,
 ## Statuses: how to tell "incomplete" from "error"
 
 Reported per candidate in the stdout status JSON; the codes are
-`simulation.Status` (`ok` / `error` / `incomplete`):
+`statuses.Status` (`ok` / `error` / `incomplete`):
 
 - **`error`** — the plan is invalid on its face or breaks a hard rule
   while playing back: unknown ids, negative quantities, stock or load

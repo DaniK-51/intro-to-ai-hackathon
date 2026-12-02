@@ -32,18 +32,25 @@ Status.INCOMPLETE — the plan cannot be finished as events unfold (no
 detour after a closure, deadline overrun). truck_id and at_minute
 localize the cause.
 """
-from enum import StrEnum
 from heapq import heapify, heappop, heappush
+from typing import NamedTuple
+
+from statuses import Status
 
 EPS = 1e-9
 
 
-class Status(StrEnum):
-    """Outcome vocabulary shared by the simulator and the solver."""
+class _Step(NamedTuple):
+    """A scheduled point of the simulation: a closure delivery or a van arrival.
 
-    OK = "ok"
-    ERROR = "error"
-    INCOMPLETE = "incomplete"
+    Order: earlier minute first; at equal minutes a closure is applied
+    before any van action (is_arrival False sorts first); equal closures
+    and arrivals break ties by event index and truck id respectively.
+    """
+
+    minute: float
+    is_arrival: bool
+    ref: int | str  # event index for closures, truck id for arrivals
 
 
 class SimulationError(ValueError):
@@ -119,10 +126,9 @@ def simulate(case, stop_plan, router, *, verbose=False):
 
     stock = {sid: s["available"] for sid, s in stations.items()}
     events = sorted(case.get("events", []), key=lambda event: event["at_minute"])
-    delivered = [False] * len(events)
     closed = set()
     closed_at = {}
-    next_event = 0
+    next_event = 0  # first closure event not yet applied
     reroutes = []
 
     def deliver(index):
@@ -134,30 +140,33 @@ def simulate(case, stop_plan, router, *, verbose=False):
             print(f"[t={event['at_minute']:g}] event received: "
                   f"closed edges {', '.join(sorted(event['edge_ids']))}")
 
+    def deliver_upto(index):
+        """Apply queued closure events up to and including index."""
+        nonlocal next_event
+        while next_event <= index:
+            deliver(next_event)
+            next_event += 1
+
     def deliver_due(minute):
-        """Deliver events due at a decision: at_minute <= minute + EPS."""
+        """Apply events due at a decision: at_minute <= minute + EPS."""
         nonlocal next_event
         while (next_event < len(events)
                and events[next_event]["at_minute"] <= minute + EPS):
-            if not delivered[next_event]:
-                delivered[next_event] = True
-                deliver(next_event)
+            deliver(next_event)
             next_event += 1
 
     vans = {tid: _Van(trucks[tid]) for tid in routes}
-    queue = [(0.0, 1, "truck", tid) for tid in routes]
-    queue.extend((event["at_minute"], 0, "event", index)
+    queue = [_Step(0.0, True, tid) for tid in routes]
+    queue.extend(_Step(event["at_minute"], False, index)
                  for index, event in enumerate(events))
     heapify(queue)
 
     while queue:
-        minute, _, kind, ref = heappop(queue)
-        if kind == "event":
-            if not delivered[ref]:
-                delivered[ref] = True
-                deliver(ref)
+        step = heappop(queue)
+        if not step.is_arrival:
+            deliver_upto(step.ref)
             continue
-        tid = ref
+        minute, tid = step.minute, step.ref
         deliver_due(minute)
         van = vans[tid]
         stops = routes[tid]
@@ -216,7 +225,7 @@ def simulate(case, stop_plan, router, *, verbose=False):
                 van.leg_edges.append(edge["id"])
                 van.remaining.pop(0)
                 van.node = edge["to"]
-                heappush(queue, (arrival, 1, "truck", tid))
+                heappush(queue, _Step(arrival, True, tid))
                 break
             # Standing at the stop's node: drop first, then pick up.
             pickup, drop = stop["pickup"], stop["drop"]
