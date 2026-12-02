@@ -1,32 +1,11 @@
-# Участник 5 · Рома. Бенчмарки, визуализация, защита и сдача
+# Member 5 · Roma · Benchmarks, demo and defense
 
-Отвечай за воспроизводимость результатов, комплект демо и материалы к защите. Сроки и обязанности всех участников — в [плане команды](00_TEAM_PLAN.md).
+Verify the integrated solver independently and prepare a reproducible demo and English defense materials. See the [team plan](00_TEAM_PLAN.md) for deadlines.
 
-## Бенчмарки
+1. Run all team tests and the official evaluator’s checks. Use the official manifest and one version of the evaluator. Run all controls and a representative subset across difficulties and periods before expanding to the full corpus.
+2. Compare the production Greedy and Greedy + Tabu modes on the same cases with the same A* and simulation. Check that every stop has explicit `edge_ids` before evaluation. Record completeness, errors, deficit, distance, makespan, configuration and source revision. Compare the two metrics on paired complete cases. Any optional comparison with the archive stop-only Greedy uses a separate table.
+3. Generate example solution files, reroute logs and route sheets for the controls and regular difficulties. Verify the GUI against the evaluator and use the solver’s console trace to demonstrate event delivery and replanning.
+4. Prepare slides with named contributions, the algorithms, the two metrics, Pros & Cons, Future Work, the source link and any borrowed functionality. Rehearse the terminal and browser steps within the 10-minute defense.
+5. Coordinate final name, GitLab URL, official upload and attendance with the team. The details are in the [defense runbook](../defense/README.md).
 
-1. Распакуй `benchmarks_v2.zip`. Из каталога над `benchmarks_v2/` запусти контрольные тесты и проверь штатный пример.
-
-   ```bash
-   python3 -m unittest discover -s benchmarks_v2 -p 'test_*.py' -v
-   python3 benchmarks_v2/benchmark.py evaluate benchmarks_v2/cases/edge_closure_detour.json benchmarks_v2/results/example_solution.json
-   ```
-
-   Для примера ожидаются `complete: true`, `unmet_target: 0`, 8 минут, 4,9 км. В архивном README в командах указана папка `benchmarks/`, в распакованном архиве она называется `benchmarks_v2/`.
-
-2. Зафиксируй манифест и список кейсов до итогового сравнения. В архиве 1 000 входов: 331 easy, 330 medium, 330 hard и 9 контрольных. Возьми все контрольные и поднабор обычных кейсов, покрывающий все группы и четыре периода. Запусти весь манифест, если время позволяет. Для обоих методов используй одинаковые случаи, одну версию оценщика и исходные дедлайны.
-3. Сделай пакетный запуск CLI участника 4 с последующей проверкой `benchmark.py evaluate` для каждого плана. Штатный `benchmark.py run` запускает только архивные `greedy` и `no_op`. Для командного отчёта сохраняй идентификатор кейса, группу, период, метод, режим, статус, `complete`, `unmet_target`, `makespan_minutes`, `distance_km`, причины ошибок и ссылку на артефакты. Сохрани seed, бюджет поиска, версию кода и оценщика.
-4. В основной таблице сравни Greedy команды и Greedy + Tabu Search с одинаковыми A*, симулятором и форматом явных путей. Проверь `edge_ids` на каждой остановке. Если выводишь архивный Greedy, покажи его в отдельном сравнении планов остановок без `edge_ids`. В таком сравнении все методы пользуются маршрутизатором оценщика. Считай полноту и ошибки по всем запускам. Средние пробег и makespan и разницу между методами считай на совпадающих полных кейсах, указывай их число. Вынеси по одному читаемому примеру для easy, medium и hard.
-5. Из вывода оценщика подготовь распределение по зонам и маршрутный лист для каждого фургона: порядок станций, количества, рёбра и времена. Один такой лист удобно показать на слайде упрощённо, полные оставить в артефактах.
-
-## Визуализация и живой запуск
-
-- Сначала открой `vizualizator.html` в браузере и загрузи в блоке «1 · Benchmark input» штатный `edge_closure_detour.json` как **Case JSON** и `results/example_solution.json` как **Solution JSON**. Нажми **Start**, проверь движение и значения в **Benchmark results** и **Route sheets**. По штатному примеру с автоматическим путём появляется ⟳.
-- Затем возьми у 4 согласованный комплект одного прогона: Case JSON, Solution JSON с явными путями и отдельный **Reroute log**. Проверь три имени в верхней панели, совпадение обеих метрик с CLI-оценкой, нужный объезд, место и время маркера ⟳. Для явного пути маркер берётся из лога решателя. В HTML лог только отображается, поэтому сверяй его с консольным прогоном.
-- На защите запусти перепланирование из CLI участника 4 и покажи момент получения события, старый и новый остаток пути. Затем проиграй соответствующее движение. Сохрани рядом локальный комплект и короткую инструкцию запуска. Проверь его на компьютере защиты без сети или на аналогичной конфигурации.
-
-## Презентация и сдача
-
-- Собери слайд о ролях и фактическом вкладе всех пяти человек. Укажи неактивных участников, если такие есть. Покажи методику и алгоритмы курса, таблицу бенчмарков с обеими метриками, Pros & Cons и Future Work. Добавь ссылку на GitLab и слайд о дополнительной функциональности других команд, если её использовали. Если таблица строилась на поднаборе, укажи его размер.
-- До **2 декабря, 19:00** передай название команды, список пяти участников и IU email для единого PDF распределений в Telegram. До **3 декабря, 08:50** один назначенный участник сдаёт `TeamName.PDF` в Moodle. Репозиторий приватный до дедлайна сдачи, после него должен стать публичным.
-- До **3 декабря, 10:30** проверь назначенную аудиторию и порядок. Защиты с **11:00**. На репетиции отведи примерно 2 минуты на задачу и распределение, 3 на методы, 3 на демо и 2 на результаты и ограничения. Отдельно отведены 5 минут на вопросы.
-- **Готово**, когда есть перепроверенный PDF, валидная GitLab-ссылка, таблица с воспроизводимыми результатами и локально запускаемое демо. Участники знают, кто запускает CLI, кто открывает визуализатор и кто подаёт PDF.
+Delivered artifacts are the [paired benchmark report](../benchmark_results/README.md), [offline demo](../demo/README.md) and [draft defense PDF](../defense/Defense_Draft.pdf).

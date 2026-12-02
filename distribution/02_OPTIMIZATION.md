@@ -1,18 +1,10 @@
-# Участник 2 · Юля. Улучшение порядка остановок и назначения фургонов
+# Member 2 · Yulia · Tabu Search
 
-Реализуй Tabu Search поверх плана участника 1. Цель — сократить суммарный пробег при сохранении полного перераспределения и дедлайнов. Общий интерфейс — в [плане команды](00_TEAM_PLAN.md).
+Improve transfer order and vehicle assignments using the [shared contracts](00_TEAM_PLAN.md).
 
-## Что сделать
+1. Estimate each route from the van’s start through the pickup and delivery of every pair. Use the same A* router and weights as allocation, with no closures for the static estimate.
+2. Reorder a whole pair within a route, relocate it between routes, or swap two transfers. Pickup and delivery stay together. Preserve each pair’s quantity and station IDs. Check the recipient vehicle’s capacity, reachability and estimated deadline.
+3. Use a short-term tabu list to discourage reversing moves. Allow a tabu move under aspiration if it improves the best score. Keep the best state separately from the current state so the search can accept temporary deterioration. Fix the seed, budget, tabu tenure and tie-breaking rules.
+4. Return a bounded, ranked list of independent candidates through `improve(case, plan, router, *, seed, budget)`. Estimate distance first and makespan second. Member 4 simulates these candidates and the baseline to get their actual scores.
 
-1. Получи у 1 представление `Plan`, у 3 — оценки путей через `router.path(...)`. Начни со статической стоимости на графе текущего периода. Для маршрута учитывай путь от старта фургона до первого забора, внутри каждой пары и между соседними парами.
-2. Реализуй два движения в окрестности: переставить целую перевозку внутри маршрута и перенести её на позицию в маршруте другого фургона. При наличии времени добавь обмен двумя перевозками. Забор и доставка перемещаются вместе. Проверяй вместимость нового фургона, достижимость и оценку дедлайна. Суммарные объёмы и станции каждой перевозки сохраняются.
-3. На итерации выбирай лучшего допустимого соседа, учитывая краткий запрет на обратное движение. Разрешай запрещённый ход, если он улучшает лучший найденный результат. Храни лучший найденный план отдельно от текущего, чтобы можно было принять временное ухудшение. Для сопоставимых запусков зафиксируй бюджет оценок, длину tabu-списка и порядок разрешения ничьих, а при случайном отборе — seed.
-4. Верни несколько различных лучших кандидатов через `improve(case, plan, router, *, seed, budget)`. Ранжируй их предварительно по пробегу, при равенстве — по makespan. Работай с независимыми копиями списков. Фактический выбор делает 4 после симуляции и оценки. Он проверяет исходный Greedy вместе с кандидатами, так что статическая оценка не подменяет итоговые метрики.
-5. Ограничь время на исследование соседей кэшированием путей и пересчётом затронутых маршрутов, если полный пересчёт тормозит. Для первого прогона достаточно простых ходов и фиксированного бюджета.
-
-## Как проверить и кому передать
-
-- Проверь кейс, где перенос или перестановка сокращает пробег, и кейс, где полезных ходов нет. Каждый кандидат использует каждую исходную перевозку ровно один раз, сохраняет объёмы и порядок действий внутри пары. Прогон с одинаковыми параметрами воспроизводим.
-- Сравни реальные километры и makespan хотя бы на одном контрольном и одном обычном входе с участником 4. Если после объезда улучшения исчезают, отметь, где статическая оценка расходится с фактической.
-- **Участнику 4** передай код, настройки запуска, предел списка кандидатов, тесты и оценку времени поиска. **Участнику 5** передай иллюстрацию одного хода, описание tabu-памяти и ограничения. Коротко объясни, что поиск меняет порядок и фургон, а исходное разбиение на партии фиксировано.
-- Готово, когда интегратор может одним запуском получить несколько корректных кандидатов и выбрать полный план по метрикам официального оценщика.
+Verify improvement when a helpful move exists, stable behavior when none exists, determinism and preservation of all transfers. Hand member 4 the module, configuration and tests. Show member 5 one move and explain that the search changes order and assignment while preserving the original transfer batches.

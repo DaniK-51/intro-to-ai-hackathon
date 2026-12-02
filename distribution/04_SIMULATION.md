@@ -1,25 +1,11 @@
-# Участник 4 · Данияр. Симуляция, перепланирование и сборка решателя
+# Member 4 · Daniyar · Simulation and integration
 
-Соедини планы участников 1–2 с дорожным поиском участника 3. На выходе должны быть фактические дорожные пути, данные для визуализации и подтверждение от официального оценщика. Общий интерфейс — в [плане команды](00_TEAM_PLAN.md).
+Integrate the planning modules with the A* router. See the [team plan](00_TEAM_PLAN.md) for the formats.
 
-## Что сделать
+1. Run vans in parallel from minute zero. Track each van’s node, remaining path, next arrival, load and stop index. Keep station stock shared. Break simultaneous van actions by `truck_id` to match the evaluator.
+2. Deliver closures when the simulated clock reaches their event time. Process closures before new edge entries at that minute, with the evaluator’s time tolerance. A van already on a closing edge may finish that edge. Recompute the blocked remaining path from its next reached node and retain the driven prefix.
+3. Drop before pickup. Check stock, load, capacity and deadlines. Return candidate diagnostics for violations or unreachable stops. Emit only actual driven `edge_ids` and use an empty path for a stop at the current node.
+4. Keep a separate reroute JSON with `at_minute`, `truck_id`, `node_id`, `station_id`, `closed_edge_ids`, `old_edge_ids` and `new_edge_ids`. In verbose output distinguish event receipt from the later routing decision, if the van was still traversing an edge.
+5. Provide Greedy and Tabu CLI modes. Verify candidate paths against the official evaluator, and choose the complete plan with the shortest distance, breaking ties by makespan. Check the presence of `edge_ids` explicitly. Hand member 5 the CLI commands, verified handoff files and a live control replay.
 
-1. Реализуй `simulate(case, stop_plan, router)`. Запускай фургоны параллельно с минуты 0. Для каждого храни дорожный узел, выполняемый участок, время следующего прибытия, загрузку, индекс остановки и пройденные рёбра. Храни запасы станций общими для всех. При равном времени обработки фургонов используй порядок по `truck_id`, как в оценщике.
-2. Стартовый маршрут рассчитывай по открытым дорогам. Доставляй записи `events` в симуляцию по часам. Перед новым въездом на ребро применяй все закрытия с `at_minute ≤ время въезда`, с тем же допуском, что в оценщике. Если фургон уже въехал на ребро, он заканчивает проезд. Если перекрыт ещё не пройденный участок его пути, пересчитай оставшийся путь из узла, которого он достиг, к той же станции. Сохрани проеханный префикс. Подготовь запуск, при котором видно и само получение события после старта, и результат пересчёта.
-3. На станции сначала разгружай, потом загружай. Проверяй запас, загрузку и дедлайн. При отсутствии объезда или нарушении ограничений пометь кандидата ошибкой или неполным с указанием фургона, времени и причины. Для полной выдачи собирай из реально проеханных рёбер `edge_ids` каждого участка. На нулевом участке указывай `[]`.
-4. Сохраняй журнал отдельно, в `<solution>.reroutes.json`. Для каждого реального пересчёта заполняй `at_minute` (время пересчёта у узла), `truck_id`, `node_id`, `station_id`, `closed_edge_ids` (перекрытые рёбра, затронувшие остаток), `old_edge_ids` и `new_edge_ids`. В консольном выводе для демо покажи также время получения самого события. Например, событие могло прийти в минуту 1, а новый путь построен в минуту 2 по прибытии в X.
-5. Собери `solve.py`, ориентир интерфейса ниже. В `greedy` запускай исходный план. В `tabu` испытывай исходный план и несколько кандидатов. Проверяй готовые явные пути штатным `evaluate` и принимай только полные решения для выбора по `(distance_km, makespan_minutes)`. Если ни один вариант не полон, дай диагностический статус вместо успешного результата. Отдельно проверяй наличие `edge_ids` в выходном JSON: штатный оценщик принимает решение без поля.
-
-```bash
-python3 solve.py benchmarks_v2/cases/easy_morning_s11.json --method tabu --seed 42 --output /tmp/introai-solution.json
-python3 benchmarks_v2/benchmark.py evaluate benchmarks_v2/cases/easy_morning_s11.json /tmp/introai-solution.json --output /tmp/introai-metrics.json
-```
-
-Метрики и маршрутные листы бери из результата `evaluate`. `routes[].visits` даёт остановки, времена и объёмы. `routes[].traversals` даёт рёбра с временами въезда и выезда. Для явных участков `reroute_count` оценщика не показывает пересчёты команды. Их считай по отдельному журналу.
-
-## Как проверить и кому передать
-
-- `edge_closure_detour`, `edge_closure_at_junction` и `edge_closure_during_traversal` закрывают три случая: обычный объезд, закрытие в ту же минуту, что новый въезд, и завершение уже начатого проезда. Для проверки нужного манёвра бери фиксированный контрольный план, если Greedy сам выбирает другой порядок остановок.
-- Проверь также `edge_parallel_vans`, несколько рейсов и пустой план для уже сбалансированного входа. Прогони хотя бы по одному обычному easy, medium и hard.
-- **Участнику 5** передай CLI, JSON и команду воспроизведения для обоих методов, пример лога, маршрутный лист, метрики, а также контрольный прогон со строками консоли о получении события и перестроении. Зафиксируй, как различать неполный результат и ошибку.
-- Готово, когда официальный оценщик подтверждает полноту, опубликованный JSON содержит только разрешённые поля, а живой запуск показывает, какое новое событие изменило путь. Отдельно проверь, что исходный префикс сохранился и объезд реально используется фургоном.
+Test the detour, junction closure, closure during traversal, parallel vans, multiple trips and balanced controls, then one case per ordinary difficulty. Use a fixed control stop plan when testing a specific maneuver. The handoff is documented in [README_SIMULATION.md](../README_SIMULATION.md).

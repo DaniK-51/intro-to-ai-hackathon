@@ -1,8 +1,8 @@
-# Маршрутизатор для команды
+# Routing handoff
 
-## Участникам 1 и 2
+## Members 1 and 2
 
-Создайте один маршрутизатор на кейс и используйте его для всех оценок при заданном периоде. Передавайте дорожные узлы из `stations[].node_id`.
+Build one router per case and reuse it for all estimates in its traffic period. Pass the road-node IDs from `stations[].node_id`.
 
 ```python
 from routing import make_router
@@ -14,13 +14,13 @@ if leg is not None:
     distance_km = leg.distance_km
 ```
 
-`None` означает, что участок недостижим. Так же обрабатываются разные ID узлов, если один из них неизвестен. Для совпадающих ID возвращается пустой путь с нулевым временем и пробегом. Среди равных по времени путей A* выбирает меньший пробег. При равенстве обеих метрик сохраняется первый найденный путь. Исходящие рёбра обходятся по ID, а очередь разрешает равные приоритеты по порядку добавления.
+`None` means the leg is unreachable. The router also returns it for different node IDs if either is unknown. Matching IDs produce an empty, zero-cost path. A* chooses the lowest travel time and breaks ties by distance. If both costs tie, it keeps the first result found. It visits outgoing edges in ID order and resolves queue ties by insertion order.
 
-`make_router(case)` ожидает период и дорожные данные. Отсутствующее обязательное поле дороги или время для выбранного периода вызывает `KeyError`. Отрицательное или бесконечное значение времени или пробега и `NaN` вызывают `ValueError`.
+`make_router(case)` requires the traffic period and road data. A required road field or selected period that is missing raises `KeyError`. Negative or nonfinite travel costs raise `ValueError`.
 
-## Участнику 4
+## Member 4
 
-В бенчмарке у события два поля: `at_minute` задаёт минуту перекрытия, а `edge_ids` содержит ID закрываемых направлений. Когда событие наступит, добавьте эти ID к актуальным закрытиям и передайте маршрутизатору текущий дорожный узел и полный набор закрытых рёбер на момент запроса.
+An event contains `at_minute` and the directed `edge_ids` it closes. When it arrives, add those IDs to the current closure set. Request a path from the van’s reached road node.
 
 ```python
 leg = router.path(current_node, next_station["node_id"], closed_edges)
@@ -28,24 +28,22 @@ if leg is not None:
     stop["edge_ids"] = list(leg.edge_ids)
 ```
 
-При `None` участок недостижим, и симулятор должен обработать этот результат как невозможность продолжить остановку по текущему плану. При пересчёте посреди участка сохраните уже пройденные рёбра в итоговом `edge_ids` и замените оставшийся путь. Передавайте ID каждого закрытого направления отдельно. Кэш хранит до 8 192 запросов на маршрутизатор. После вытеснения записи повторный запрос заново вычислит тот же путь.
+On an unreachable leg, treat the current candidate as unable to finish. When replacing the remaining path mid-leg, preserve the prefix already driven in the emitted `edge_ids`. Pass each closed direction separately. The cache holds up to 8,192 path queries per router. Evicted queries can be recomputed.
 
-Запусти `edge_closure_during_traversal` для проверки события, которое приходит после въезда фургона на закрываемое ребро. Проверь, что фургон завершает проезд по этому ребру, доезжает до его конечного узла и пересчитывает остаток оттуда с актуальными закрытиями. Проверь также, что журнал и сохранённые `edge_ids` совпадают с фактически пройденным путём.
+Use `edge_closure_during_traversal` to test an event that arrives after the van entered the closing edge. The van should complete that traversal before applying the closures to its next route decision. Check that the log and serialized path match what happened.
 
-## Участнику 5
+## Member 5
 
-Эвристика `h(u) = k × dist(u, goal)`, где `dist` — евклидово расстояние, а `k` — минимальное отношение времени ребра к расстоянию между его концами среди рёбер с положительным евклидовым расстоянием. По неравенству треугольника эта оценка ограничивает время пути снизу. Закрытие рёбер сохраняет нижнюю оценку. Если координат рёбер недостаточно или коэффициент вычислить невозможно, используется `h = 0`.
+The heuristic is `h(u) = k × dist(u, goal)`, where `dist` is Euclidean distance and `k` is the minimum ratio of edge travel time to geometric endpoint separation over edges with positive separation. The triangle inequality makes it a lower bound. Closures preserve that bound. Use `h = 0` when coordinates or a safe coefficient are unavailable.
 
-На локальном графе объезда маршрут A → X → D → B занимает 7 минут и 3,5 км. Если `X_D` и `D_X` уже закрыты при запросе, маршрут A → X → C → D → B занимает 11 минут и 4,9 км. Из D в X остаётся обратный объезд через C.
+On the synthetic routing-test graph, A → X → D → B takes 7 minutes and 3.5 km. With X → D and D → X closed, A → X → C → D → B takes 11 minutes and 4.9 km. D can still reach X through C.
 
-На локальном графе трафика днём прямой путь A → D занимает 2 минуты и 3 км, а путь A → B → D занимает 4 минуты и 2 км. Короткий путь экономит 1 км ценой 2 минут. Выбор самого быстрого участка может увеличить суммарный пробег даже при лексикографическом сравнении полных решений.
+On the synthetic traffic graph in the daytime period, A → D takes 2 minutes and 3 km. A → B → D takes 4 minutes and 2 km. The example illustrates why the fastest path on each leg can increase total distance even when the complete-plan selector prioritizes distance.
 
-## Воспроизведение
+## Reproduce
 
-```text
+```bash
 python3 -B -m unittest -v test_routing
 ```
 
-В Windows, если интерпретатор доступен как `python`, запусти ту же команду с `python`.
-
-Тесты используют `edges[].distance_km` для длины и поля `id`, `x_km`, `y_km` в `nodes[]` для координат. Маршрутизатор также поддерживает пары `x` и `y`. Тесты воспроизводят трафик, объезд и сериализацию `edge_ids` на синтетических графах. Для прогона штатного оценщика нужен архив `benchmarks_v2.zip`.
+On Windows use `python` if it is the name of the Python 3 interpreter. The tests cover `edges[].distance_km`, coordinate fields `id`, `x_km` and `y_km` in `nodes[]`, and the supported alternative `x` and `y`. They exercise traffic weights, detours and serialization on synthetic graphs. The official evaluator and inputs are in `benchmarks_v2/`.

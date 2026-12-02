@@ -1,65 +1,56 @@
 # Smart Rebalancing and Routing of Shared Scooters
 
-Общий план на пять человек. В конце защиты команда должна уметь показать, **какие зоны обслуживает каждый фургон, сколько самокатов он забирает и отдаёт, по каким улицам едет и что делает при перекрытии**. Для каждого бенчмарка сохраняем маршрутные листы и две метрики: суммарный пробег и время последнего завершившего фургона.
+Show the stations served by each van, pickup and delivery quantities, the roads driven, and how the van responds to a closure. Record the route sheets, total distance, and last-van completion time for the benchmark runs.
 
-## Кто за что отвечает
+## Responsibilities and handoffs
 
-| Участник | Работа | Что передаёт |
+| Member | Work | Handoff |
 |---|---|---|
-| 1 · Арина · [Распределение](01_ALLOCATION.md) | Greedy: откуда, куда, сколько и каким фургоном | План перевозок, преобразование в список остановок, тесты баланса и вместимости → 2 и 4 |
-| 2 · Юля · [Оптимизация](02_OPTIMIZATION.md) | Tabu Search: порядок перевозок и перераспределение между фургонами | Исходный план и несколько лучших кандидатов, настройки и тесты → 4, объяснение метода → 5 |
-| 3 · Дамир · [Поиск пути](03_ROUTING.md) | A* по дорожному графу, оценки времени и километров | Маршрутизатор с поддержкой закрытых рёбер и тесты → 1, 2 и 4 |
-| 4 · Данияр · [Симуляция и интеграция](04_SIMULATION.md) | Движение фургонов, получение событий и перепланирование, CLI | Проверенные Solution JSON, журнал перепланирований, метрики и маршрутные листы → 5 |
-| 5 · Рома · [Бенчмарки, демо и сдача](05_BENCHMARK_DEMO.md) | Сравнение методов, визуализатор, презентация и репетиция | Таблицы, комплект демо, финальный PDF и GitLab-ссылка → всей команде |
+| 1 · Arina · [Allocation](01_ALLOCATION.md) | Greedy: source, destination, quantity and van | Transfers, stop conversion, balance and capacity tests → 2 and 4 |
+| 2 · Yulia · [Optimization](02_OPTIMIZATION.md) | Tabu Search: order and assignment | Candidate plans, settings and tests → 4, method explanation → 5 |
+| 3 · Damir · [Routing](03_ROUTING.md) | A* paths, period weights and closure handling | Router and tests → 1, 2 and 4 |
+| 4 · Daniyar · [Simulation](04_SIMULATION.md) | Parallel vans, closure delivery and replanning, CLI | Verified solution, log, metrics and route sheets → 5 |
+| 5 · Roma · [Benchmarks and demo](05_BENCHMARK_DEMO.md) | Paired benchmark, visualization and defense materials | Results, demo files, presentation and submission checklist → team |
 
-Участники 1–3 отвечают за алгоритмы и свои тесты. Участник 4 собирает решение. Участник 5 проверяет его снаружи на тех же входах и готовит материалы защиты. Каждый готовит короткое объяснение своего вклада и может объяснить общий ход решения.
+Members 1–3 own their algorithms and tests. Member 4 integrates the solver. Member 5 verifies the CLI output with the official evaluator and prepares the defense. Everyone should be able to explain their individual contribution and the overall pipeline.
 
-## Условия и решения команды
+## Conditions and project decisions
 
-- Условия задачи, слайды 21–25: город — направленный взвешенный граф, поездки идут только по дорогам. Время ребра берём из `travel_minutes[period]`: `morning`, `daytime`, `evening`, `night`. В v2 период фиксирован на прогон. `deadline_minutes` берётся из входа. На типовых входах 150–200 самокатов и 2–5 пустых фургонов вместимостью 10. Читаем вместимость и старт из JSON. Зарядка автоматическая, погрузка и разгрузка мгновенные, после последней остановки возвращаться на базу не нужно.
-- Сначала получаем допустимое полное решение. Командное правило отбора среди полных решений — лексикографически по `(distance_km, makespan_minutes)`: меньше километров, при равном пробеге меньше минут. На слайдах требуется минимизация пробега и вывод обеих метрик. Порядок для разрешения ничьих выбран для проекта.
-- Greedy, Tabu Search и A* — предложенный набор методов курса для прототипа. Greedy даёт рабочую отправную точку. Tabu Search улучшает порядок и назначение перевозок. A* находит пути и используется повторно после перекрытия. Гарантию глобального оптимума для полного плана эти методы не дают.
-- Источники: `Week 14 Lecture Slides.pdf`, слайды 15–25. Технический формат и правила — `benchmarks_v2.zip → README.md, manifest.json, benchmark.py`, `uniform_rules_for_everyone.txt`, `VIZUALIZATOR_GUIDE.md`. `AI_Hackathon_Algorithms.md` — памятка по методам курса.
+- The city is a directed, weighted road graph. A case uses one traffic period: `morning`, `daytime`, `evening`, or `night`. Take the travel time from `travel_minutes[period]` and obey `deadline_minutes`. Standard cases use 150–200 scooters and 2–5 initially empty vans with capacity 10. Read truck capacity and start nodes from JSON. Loading and unloading are instantaneous. Charging is automatic. No depot return is required.
+- Prefer complete feasible solutions. Among these, minimize total distance, then makespan. The course requires distance minimization and both metrics. Makespan as a tie-break is a team decision.
+- Greedy supplies a baseline, Tabu Search improves order and assignment, and A* finds traffic-aware paths and alternatives after closures. The complete plan is heuristic.
+- Sources are the Week 14 lecture slides (15–25), the v2 benchmark archive and manifest, the common comparison rules, and the supplied visualizer guide.
 
-## Контракты между модулями
+## Module contracts
 
-Имена ниже — рабочее соглашение команды. В реализации достаточно Python 3 и распакованного архива v2.
-
-| Модуль | Вход и выход |
+| Module | Input and output |
 |---|---|
-| `routing.py` | `make_router(case)` создаёт объект, у которого `path(from_node, to_node, closed_edges=frozenset())` возвращает `Path(edge_ids, minutes, distance_km)` либо `None` для недостижимости. Путь между одинаковыми узлами пустой с нулевыми затратами. Для оценок на старте планировщики передают пустое множество закрытий. |
-| `allocation.py` | `build_greedy(case, router) -> Plan`. `Plan` — отображение `truck_id → list[Transfer]`. `Transfer` имеет уникальный `id`, `from_station_id`, `to_station_id`, `count`. `to_stops(plan)` выдаёт `{"routes": [...]}` с остановками без `edge_ids`. |
-| `optimization.py` | `improve(case, plan, router, *, seed, budget) -> list[Plan]`. `budget` — фиксированный максимум оценок соседей. Список ограничен несколькими кандидатами, а CLI всегда отдельно проверяет исходный Greedy. Каждый кандидат сохраняет все перевозки ровно один раз и имеет независимые списки маршрутов. |
-| `simulation.py` и `solve.py` | `simulate(case, stop_plan, router) -> (solution, reroute_log)`. Симулятор доставляет события в момент их возникновения и проигрывает план. Внешний оценщик проверяет готовый результат. CLI выдаёт пару файлов для выбранного допустимого плана. |
+| `routing.py` | `make_router(case)` returns a router. `path(from_node, to_node, closed_edges=frozenset())` returns `Path(edge_ids, minutes, distance_km)` or `None` if unreachable. Same-node paths are empty with zero cost. The initial planner passes no closures. |
+| `allocation.py` | `build_greedy(case, router) -> Plan`. A `Plan` maps each truck ID to a list of transfers. Each transfer has a unique `id`, `from_station_id`, `to_station_id` and `count`. `to_stops(plan)` returns `{"routes": [...]}` with stop plans. |
+| `optimization/optimization.py` | `improve(case, plan, router, *, seed, budget) -> list[Plan]`. The budget caps neighbor evaluations. Candidates contain each original transfer once and own their route lists. The CLI also evaluates the original Greedy plan. |
+| `simulation.py` and `solve.py` | `simulate(case, stop_plan, router) -> (solution, reroute_log)`. Simulation delivers closures during movement. The official evaluator checks emitted paths. The CLI writes solution and log for the selected complete candidate. |
 
-Перевозка в первом прототипе — две последовательные операции: забрать целое количество у станции-источника, отвезти ровно его к станции назначения. Сначала заканчиваем пару, затем начинаем другую. Это упрощает соблюдение вместимости и допускает несколько поездок каждого фургона. Суммарные заборы с каждого источника ограничены начальным избытком, доставки покрывают начальный дефицит. Благодаря этому фургоны могут обслуживать одну зону параллельно.
+Each transfer picks up an integer quantity at one source and immediately delivers the same amount at its destination. The van finishes the pair before starting another. Source withdrawals are bounded by initial surplus. Deliveries cover the initial deficit, including when multiple vans serve the same destination.
 
-**JSON для оценщика и визуализатора.** В корне только `routes`. Маршрут содержит ровно `truck_id` и `stops`. Остановка содержит `station_id`, целые неотрицательные `pickup` и/или `drop` (пропущенное количество равно нулю), в полном режиме также `edge_ids` на каждом участке, включая путь от старта к первой остановке. Если уже стоим в нужном узле, указываем `[]`. `station_id` берём из `stations[].id`, дорожный узел — из `stations[].node_id`. При совмещении операций порядок — разгрузка, потом погрузка. Журнал `{"reroutes": [...]}` сохраняем отдельно.
+The Solution JSON has exactly one top-level field, `routes`. Each route has `truck_id` and `stops`. Each stop has a station ID and zero or more nonnegative integer service amounts (`pickup`, `drop`). A missing amount is zero. In full-solution mode, include `edge_ids` for every leg from the start onward and use `[]` for same-node stops. Use station IDs in stops and node IDs during pathfinding. Drop before pickup. Keep the `{"reroutes": [...]}` log separate.
 
-## Порядок работы и передачи
+## Integration and evaluation
 
-1. **На старте.** Сверить распределение ролей и зафиксировать сигнатуры из таблицы. Участники 1–3 начинают параллельно. Для первых тестов 1 и 2 могут использовать заглушку путей. Участник 4 начинает с контрольного плана остановок и заглушки маршрутизатора. Участник 5 сразу открывает штатный пример и готовит таблицу, шаблон PDF и комплект для запуска.
-2. **Первый сквозной запуск.** Соединить 1, 3 и 4. Получить полный Greedy с явными путями и `complete: true` на контрольном примере плюс easy, medium и hard. Проверить, что дорожное событие поступает уже после начала симуляции и реально меняет оставшийся путь.
-3. **Улучшение.** Подключить кандидатов участника 2. Для каждого кейса участник 4 проверяет исходный план и кандидатов после симуляции, затем выбирает лучший полный по согласованному критерию. Если улучшения нет, используется исходный полный Greedy. Если полных решений нет, случай фиксируется как неполный или ошибка.
-4. **Заморозка перед защитой.** Участник 5 фиксирует версию оценщика, код команды, список кейсов, параметры поиска и результаты. Сначала прогоняет контрольные и согласованный поднабор easy/medium/hard с разными периодами, затем весь манифест, если позволяет время. Участники 1–4 передают по одному объяснению и ограничению своего подхода. Итоговый PDF использует фактически прогнанные кейсы и их число.
+1. Confirm interfaces. Members 1–3 can start independently using router or plan fixtures. Member 4 can start with control stop plans. Member 5 can open the archive example and prepare the benchmark runner and presentation.
+2. Connect allocation, A* and simulation. Verify a complete Greedy result on the closure control and ordinary easy, medium and hard cases. Observe an event delivered after the start and a real change to the remaining path.
+3. Add Tabu Search candidates. Judge them using actual replay metrics. If none improves the baseline, retain complete Greedy. Record incomplete cases and errors separately.
+4. Freeze the evaluator, source revision, search settings and scenario set. Compare both modes on the same cases and deadlines. The full-solution table requires explicit `edge_ids`. An optional stop-plan table may use the official router for every method, with `edge_ids` omitted. Calculate distance and time means only on paired complete cases.
+5. The benchmark validates the driven route. To demonstrate replanning, show receipt of an event during simulation, the previous remaining path, the recalculation point and the new route. Replay that solver output in HTML. The control case should finish in 8 minutes with 4.9 km and no remaining deficit.
 
-## Сравнение и доказательство перепланирования
+## Defense and submission
 
-- Основная таблица полных решений: **Greedy команды + A*** и **Greedy + Tabu Search + тот же A***, с одной симуляцией, одинаковыми сценариями и дедлайнами. Все остановки содержат `edge_ids`. Участник 5 добавляет отдельную проверку наличия поля: официальному оценщику хватает и решения без него.
-- Дополнительная таблица планов остановок: архивный `greedy` и при необходимости планы команды **без** `edge_ids`, все с одним маршрутизатором оценщика. Артефакты и цифры двух режимов подписываются раздельно. `no_op` служит проверкой остаточного дефицита. Публикуем долю полных, неполные и ошибки. Километры и минуты методов сравниваем на общем наборе кейсов, где оба решения полны. Архивный greedy — ориентир, нижней границей или оптимумом его считать нельзя.
-- Бенчмарк подтверждает связность и законность въезда на рёбра по сохранённому маршруту. Для доказательства перепланирования запускаем решатель с событием, поданным в ходе симуляции. Показываем первоначальный остаток пути, время и место поступления события, момент пересчёта, новый остаток и завершение перевозки. Проигрывание в HTML показывает записанный результат этого прогона.
-- Контрольный образец из архива: `edge_closure_detour`, штатный пример даёт `complete: true`, 8 минут, 4,9 км. Эти цифры относятся к контрольному плану. Для планов команды в презентацию попадают результаты их фактического запуска.
+| Course deadline | Action |
+|---|---|
+| 2 December, 19:00 | Confirm the combined Telegram allocations PDF includes the team name, five members and their IU emails. |
+| 3 December, 08:50 | One member submits `TeamName.PDF` to Moodle. Include the GitLab source link. Keep GitLab private through the deadline, then publish the project. |
+| 3 December, 10:30 | Check the defense queue and room. |
+| 3 December, 11:00 onward | Attend in person unless formally excused. Defense lasts up to 10 minutes, followed by 5 minutes of questions. |
 
-## Сдача и финальная проверка
+The presentation needs the actual contributions of all members, including inactive members if applicable, the algorithms, benchmark results, Pros & Cons, Future Work, the GitLab source URL, and any extra functionality used from other teams. Rehearse the terminal and browser demo within the 10-minute slot.
 
-| Когда по слайдам | Действие | Ответственный |
-|---|---|---|
-| **2 декабря до 19:00** | В Telegram сдаётся единый PDF со всеми распределениями по командам. Согласовать общую подачу, передать название своей команды, состав из пяти человек и IU email каждого. | 5 собирает данные, все сверяют |
-| **3 декабря до 08:50** | Один участник сдаёт `TeamName.PDF` в Moodle. Внутри — ссылка на GitLab. Репозиторий приватный до дедлайна сдачи, после дедлайна сделать публичным и проверить ссылку. | 5 координирует, один назначенный отправитель |
-| **3 декабря до 10:30** | Проверить опубликованный порядок и аудиторию своей очереди. | Все |
-| **3 декабря с 11:00** | Очная защита до 10 минут, плюс 5 минут вопросов. Две параллельные очереди. Все присутствуют лично, исключение — официально подтверждённое освобождение DoE. | Все |
-
-- [ ] В PDF есть обязанности и фактический вклад каждого (отметить неактивных, если есть), объяснение алгоритмов, Pros & Cons, Future Work, результаты бенчмарков, GitLab-ссылка и указание дополнительной функциональности других команд, если её использовали.
-- [ ] Для демо локально открываются `vizualizator.html`, Case JSON и проверенный Solution JSON. Для явных путей загружается реальный отдельный лог. Метрики и маршрутные листы совпадают с результатом оценщика. Есть сценарий без сети для демонстрации.
-- [ ] Участник 4 воспроизводит перестроение из CLI, участник 5 показывает движение фургонов и результат. В слайдах показаны полные планы, обе метрики и размер выборки.
-- [ ] На репетиции уложились в 10 минут вместе с обязательным демо. Каждый знает, за какую часть отвечает и что сказать про её ограничения.
+See the [verified benchmarks](../benchmark_results/README.md), [demo](../demo/README.md), and [defense runbook](../defense/README.md).
