@@ -19,7 +19,7 @@ Use `--method greedy` for the baseline. Both modes use the same A* router and cl
 
 - [Full benchmark results](benchmark_results/README.md) with 1,000 paired cases, [per-run CSV](benchmark_results/runs.csv), and [run metadata](benchmark_results/run.json).
 - [Offline closure demo](demo/README.md) with instructions for the terminal and browser.
-- [Defense deck](defense/Defense_Draft.pdf) and [speaker notes and submission checklist](defense/README.md).
+- [Defense deck](defense/Defense.pdf) and [speaker notes and submission checklist](defense/README.md).
 - [Team plan and contributions](distribution/00_TEAM_PLAN.md).
 
 To regenerate the benchmark tables:

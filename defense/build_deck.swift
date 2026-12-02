@@ -2,12 +2,12 @@ import AppKit
 import PDFKit
 
 let args = CommandLine.arguments
-let output = args.count > 1 ? args[1] : "defense/Defense_Draft.pdf"
+let output = args.count > 1 ? args[1] : "defense/Defense.pdf"
 let team = args.count > 2 ? args[2] : nil
-let gitlab = args.count > 3 ? args[3] : nil
+let sourceURL = args.count > 3 ? args[3] : nil
 let github = "https://github.com/DaniK-51/intro-to-ai-hackathon"
-if let gitlab, URL(string: gitlab)?.scheme != "https" {
-    fatalError("Provide the team’s HTTPS GitLab URL.")
+if let sourceURL, URL(string: sourceURL)?.scheme != "https" {
+    fatalError("Provide the team’s HTTPS repository URL.")
 }
 
 let page = CGRect(x: 0, y: 0, width: 960, height: 540)
@@ -151,10 +151,10 @@ slide(7, "Future work", "Planning under tighter deadlines") {
 slide(8, "Contributions and source", "Team responsibilities") {
     let roles = [
         ("Arina", "Greedy allocation, transfer invariants, allocation tests"),
-        ("Yulia", "Tabu Search, neighborhood moves, candidate tests"),
+        ("Iuliana", "Tabu Search, neighborhood moves, candidate tests"),
         ("Damir", "A* routing, traffic weights, closure-aware path tests"),
         ("Daniyar", "Event simulation, replanning, integrated solver CLI"),
-        ("Roma", "Benchmark suite, verified offline demo, defense materials")
+        ("Roman", "Benchmark suite, verified offline demo, defense materials")
     ]
     for (i, role) in roles.enumerated() {
         let y = CGFloat(158 + 37 * i)
@@ -162,10 +162,7 @@ slide(8, "Contributions and source", "Team responsibilities") {
         text(role.1, 191, y, 716, 19, .regular)
     }
     text("Shared materials used: v2 benchmark and visualizer supplied for the hackathon.", 54, 365, 852, 17, .medium, muted)
-    link("Source code · " + (gitlab ?? github), gitlab ?? github, 415)
-    if gitlab == nil {
-        text("Draft: replace the source link with the team’s GitLab URL for Moodle.", 54, 451, 852, 16, .medium, muted)
-    }
+    link("Source code · " + (sourceURL ?? github), sourceURL ?? github, 415)
 }
 
 pdf.closePDF()

@@ -7,10 +7,10 @@ Show the stations served by each van, pickup and delivery quantities, the roads 
 | Member | Work | Handoff |
 |---|---|---|
 | 1 · Arina · [Allocation](01_ALLOCATION.md) | Greedy: source, destination, quantity and van | Transfers, stop conversion, balance and capacity tests → 2 and 4 |
-| 2 · Yulia · [Optimization](02_OPTIMIZATION.md) | Tabu Search: order and assignment | Candidate plans, settings and tests → 4, method explanation → 5 |
+| 2 · Iuliana · [Optimization](02_OPTIMIZATION.md) | Tabu Search: order and assignment | Candidate plans, settings and tests → 4, method explanation → 5 |
 | 3 · Damir · [Routing](03_ROUTING.md) | A* paths, period weights and closure handling | Router and tests → 1, 2 and 4 |
 | 4 · Daniyar · [Simulation](04_SIMULATION.md) | Parallel vans, closure delivery and replanning, CLI | Verified solution, log, metrics and route sheets → 5 |
-| 5 · Roma · [Benchmarks and demo](05_BENCHMARK_DEMO.md) | Paired benchmark, visualization and defense materials | Results, demo files, presentation and submission checklist → team |
+| 5 · Roman · [Benchmarks and demo](05_BENCHMARK_DEMO.md) | Paired benchmark, visualization and defense materials | Results, demo files, presentation and submission checklist → team |
 
 Members 1–3 own their algorithms and tests. Member 4 integrates the solver. Member 5 verifies the CLI output with the official evaluator and prepares the defense. Everyone should be able to explain their individual contribution and the overall pipeline.
 
@@ -47,10 +47,10 @@ The Solution JSON has exactly one top-level field, `routes`. Each route has `tru
 | Course deadline | Action |
 |---|---|
 | 2 December, 19:00 | Confirm the combined Telegram allocations PDF includes the team name, five members and their IU emails. |
-| 3 December, 08:50 | One member submits `TeamName.PDF` to Moodle. Include the GitLab source link. Keep GitLab private through the deadline, then publish the project. |
+| 3 December, 08:50 | One member submits `TeamName.PDF` to Moodle. Include the repository source link and follow the course’s repository visibility instructions. |
 | 3 December, 10:30 | Check the defense queue and room. |
 | 3 December, 11:00 onward | Attend in person unless formally excused. Defense lasts up to 10 minutes, followed by 5 minutes of questions. |
 
-The presentation needs the actual contributions of all members, including inactive members if applicable, the algorithms, benchmark results, Pros & Cons, Future Work, the GitLab source URL, and any extra functionality used from other teams. Rehearse the terminal and browser demo within the 10-minute slot.
+The presentation needs the actual contributions of all members, including inactive members if applicable, the algorithms, benchmark results, Pros & Cons, Future Work, the repository source URL, and any extra functionality used from other teams. Rehearse the terminal and browser demo within the 10-minute slot.
 
 See the [verified benchmarks](../benchmark_results/README.md), [demo](../demo/README.md), and [defense runbook](../defense/README.md).

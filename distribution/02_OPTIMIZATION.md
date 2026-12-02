@@ -1,4 +1,4 @@
-# Member 2 · Yulia · Tabu Search
+# Member 2 · Iuliana · Tabu Search
 
 Improve transfer order and vehicle assignments using the [shared contracts](00_TEAM_PLAN.md).
 

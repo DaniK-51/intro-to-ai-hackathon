@@ -12,10 +12,10 @@
 | Time | Lead | What to show |
 |---|---|---|
 | 0:00–1:45 | Arina | Define the problem, constraints, and how Greedy builds capacity-safe transfers. Slides 1–3. |
-| 1:45–3:00 | Yulia | Explain relocation, reorder and swap moves, tabu memory, and why the candidates are replayed. Slide 3. |
+| 1:45–3:00 | Iuliana | Explain relocation, reorder and swap moves, tabu memory, and why the candidates are replayed. Slide 3. |
 | 3:00–4:00 | Damir | Explain traffic-aware directed routing and the admissible A* heuristic. Slides 3 and 5. |
 | 4:00–6:15 | Daniyar | Run `sh demo/replay.sh`. Point out receipt at t=1, the van’s next junction at t=2 and the replacement path. Slide 5. |
-| 6:15–9:30 | Roma | Play the verified routes, show the paired benchmark results and explain the distance/makespan trade-off. Slides 4–7. |
+| 6:15–9:30 | Roman | Play the verified routes, show the paired benchmark results and explain the distance/makespan trade-off. Slides 4–7. |
 | 9:30–10:00 | Team | Summarize contributions and show the source link. Slide 8. |
 
 Have the slide PDF, terminal and browser open before the defense. Preload the [fallback inputs](../demo/README.md#2-play-the-route) in case the live command is delayed. Keep five minutes free for questions after the 10-minute defense.
@@ -30,15 +30,14 @@ Have the slide PDF, terminal and browser open before the defense. Preload the [f
 ## Team actions before submission
 
 1. Confirm the official team name, chosen English name spellings and any other-team functionality used. If the team has already submitted the combined allocations PDF, verify that it includes all five members and their IU emails. The slide deadline for that Telegram submission was **2 December at 19:00**.
-2. Publish the approved source on the team’s **GitLab** and supply the GitLab project URL. The checkout currently points at GitHub. The draft includes that working location as a reference and flags the missing GitLab link. Follow the course requirement to keep the GitLab project private until the submission deadline, then make it public and verify external access.
-3. Build the final PDF on the Mac after confirming the team name and link. From the repository root, run:
+2. Verify that reviewers can access the [GitHub source repository](https://github.com/DaniK-51/intro-to-ai-hackathon) when required.
+3. Build the final PDF on the Mac after confirming the team name. From the repository root, run:
 
    ```bash
-   swift defense/build_deck.swift "defense/TeamName.PDF" "TeamName" \
-     "https://gitlab.example.edu/group/project"
+   swift defense/build_deck.swift "defense/TeamName.PDF" "TeamName"
    ```
 
-   Replace both `TeamName` values and the example URL. One team member submits the final `TeamName.PDF` to Moodle before **3 December at 08:50**.
+   Replace both `TeamName` values. One team member submits the final `TeamName.PDF` to Moodle before **3 December at 08:50**.
 4. Check the defense room and slot by **10:30** on 3 December. Defenses start at **11:00**. Everyone attends in person unless officially excused. Rehearse once on the actual laptop and projector.
 
 The course’s Week 14 deck, slides 15–19 and 21–25, defines the deadlines, submission requirements and prototype scope.
