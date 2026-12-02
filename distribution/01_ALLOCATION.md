@@ -1,18 +1,12 @@
-# Участник 1 · Арина. Распределение самокатов и жадный план
+# Member 1 · Arina · Greedy allocation
 
-Сделай рабочий план перевозок между зонами для всех фургонов. Он служит самостоятельным базовым методом и стартовой точкой Tabu Search. Общие форматы и критерии — в [плане команды](00_TEAM_PLAN.md).
+Build a feasible baseline from zone demand and vehicle capacities. See the [team plan](00_TEAM_PLAN.md) for shared contracts.
 
-## Что сделать
+1. Read stations, trucks and station-to-node mappings. Compute `available - target` per station. Track working balances separately from the input.
+2. Process larger deficits first. Evaluate each reachable source and van using the route from the van to the source and from the source to the destination. Pick the earliest feasible delivery, then fewer kilometres per scooter, then stable IDs.
+3. Move the minimum of remaining surplus, remaining deficit and van capacity per transfer. Update remaining balances, the van’s position and its estimated finish time. Split larger deficits into multiple transfers. Report a diagnostic if an outstanding deficit has no reachable candidate within the deadline.
+4. Implement `build_greedy(case, router)` and `to_stops(plan)` with unique transfer IDs, support for idle vans and station IDs in all stops. Each pair picks up and immediately delivers the same quantity. Static times are estimates. Simulation checks real paths and deadlines after closures.
 
-1. Прочитай из v2 входа `stations`, `trucks` и их связи с дорожными узлами. Для каждой станции посчитай `available - target`. Положительный баланс даёт запас к забору, отрицательный — потребность. Храни рабочие остатки отдельно от Case JSON.
-2. Реализуй Greedy. Для одного из необслуженных дефицитов рассмотри доступные источники и фургоны, оцени путь от текущего узла фургона до источника, затем до назначения. В качестве первого варианта используй наиболее раннее завершение доставки, затем километры на самокат и стабильный порядок по ID. Опиши этот выбор, чтобы baseline можно было объяснить и повторить.
-3. Объём одной перевозки — минимум оставшегося избытка, оставшегося дефицита и вместимости выбранного фургона. Обновляй обе зоны, позицию и оценку времени фургона после назначения. Повторяй до устранения дефицита. Для дефицита больше вместимости создай несколько перевозок. Не назначай недостижимый путь. Если кандидатов больше нет при оставшемся дефиците, верни понятную диагностику.
-4. Выдавай `build_greedy(case, router) -> Plan` и `to_stops(plan)` по общему контракту. Одна перевозка — забор и немедленная доставка этой партии. ID перевозок устойчивы и уникальны. Фургоны могут иметь пустые маршруты. В списке остановок указывай ID станции. На этом этапе пути и события обрабатывают 3 и 4.
-5. Для жадной оценки используй время движения для периода входа и следи за `deadline_minutes`. Сохраняй оценку как предварительную: законность времени и фактический пробег после перекрытий подтвердит симуляция.
+Test a balanced case, a single transfer, multiple trips, multiple vans, and infeasibility. Every source’s total withdrawals must stay within its initial surplus. Deliveries must cover deficits and each completed pair must leave the van empty.
 
-## Как проверить и кому передать
-
-- Проверь сбалансированный кейс без перевозок, одиночную перевозку, дефицит больше 10, несколько фургонов и невозможность завершения. Подходящие входы: `edge_balanced`, `edge_single_transfer`, `edge_capacity_multiple_trips`, `edge_parallel_vans`.
-- Проверь инварианты: каждый забор ограничен первоначальным избытком в сумме по всем перевозкам, доставки равны начальному дефициту, каждый объём положителен и доступен выбранному фургону, чистая загрузка после пары равна нулю.
-- **Передай участнику 2** код и один пример `Plan` с несколькими перевозками. **Участнику 4** передай код преобразования, пример плана остановок и команду запуска тестов. **Участнику 5** дай короткое описание Greedy для слайда.
-- Готово, когда 2 может переставлять и переносить перевозки по ID, а 4 получает полный базовый результат на контрольном входе. Участник 4 отвечает за фактические пути, журнал событий и итоговую проверку.
+Hand member 2 the `Plan` interface and a multi-transfer example. Hand member 4 the stop conversion, a control stop plan and test commands. Give member 5 a concise baseline explanation.

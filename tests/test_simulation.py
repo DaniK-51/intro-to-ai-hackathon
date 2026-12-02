@@ -107,7 +107,7 @@ class TestClosureManeuvers(unittest.TestCase):
         case, stop_plan, _ = load_fixture("edge_closure_detour")
         solution, log = simulate(case, stop_plan, make_router(case))
         # closed_edge_ids lists the closed edges that sat in the undriven
-        # remainder (contract: "затронувшие остаток"); D_X was closed too
+        # remainder prescribed by the contract. D_X was closed too
         # but never in the remainder.
         self.assertEqual(log["reroutes"], [{
             "at_minute": 2.0, "truck_id": "v0", "node_id": "X", "station_id": "d",

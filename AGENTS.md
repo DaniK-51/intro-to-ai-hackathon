@@ -1,18 +1,16 @@
-# AGENTS.md
+# Repository collaboration
 
-Контекст задачи, контракты модулей и дедлайны — в [distribution/00_TEAM_PLAN.md](distribution/00_TEAM_PLAN.md). Этот файл — только политика коммитов.
+The task, module contracts and deadlines are in the [team plan](distribution/00_TEAM_PLAN.md). This file defines commit policy.
 
-## Ветки и пуш
+## Branches and pushes
 
-Изменения в `main` попадают только через PR: работаем в feature-ветке (`docs/…`, `feat/…`, `fix/…`), пушим её и открываем PR с описанием по шаблону Summary / Evidence / Merge Danger.
+Changes land in `main` through a PR. Work on a feature branch (`docs/…`, `feat/…`, `fix/…`), push it, and open a PR with **Summary**, **Evidence**, and **Merge Danger** sections.
 
-## Commits — Conventional Commits
+## Conventional Commits
 
-Каждое сообщение коммита следует [Conventional Commits](https://www.conventionalcommits.org/). Текст сообщения — по-английски: типы и scope читают инструменты и люди вне команды.
+Use [Conventional Commits](https://www.conventionalcommits.org/) and write commit messages in English.
 
-### Формат
-
-```
+```text
 type(scope)!: imperative subject
 
 body: why this change, wrapped at 72 chars
@@ -20,32 +18,14 @@ body: why this change, wrapped at 72 chars
 BREAKING CHANGE: what breaks for callers
 ```
 
-### Header
+- Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`, `ci`, `chore`, and `revert`.
+- Scopes: `routing`, `allocation`, `optimization`, `simulation`, `solve`, `benchmarks`, `viz`, and `repo`.
+- Place `!` before the colon for a breaking contract change. Start the subject with a lowercase imperative verb, omit a terminal period, and fit the entire header within 72 characters.
+- After the header, separate the body with one blank line. Wrap it at 72 characters. Explain the reason and alternatives.
+- Include a `BREAKING CHANGE:` footer for any breaking contract or `!`. Use `Refs:` or `Closes:` for issue references as appropriate.
+- Make one logical change per commit, including corresponding tests. Run affected tests before committing and record known limitations. Let the hosting platform generate merge commits.
 
-- **type**: `feat` | `fix` | `docs` | `test` | `refactor` | `perf` | `build` | `ci` | `chore` | `revert`.
-- **scope**: модуль из плана команды: `routing`, `allocation`, `optimization`, `simulation`, `solve`, `benchmarks`, `viz`, `repo`.
-- **`!`** перед двоеточием ставим, когда изменение ломает контракт модуля (сигнатуры из таблицы «Контракты между модулями»).
-- **subject**: повелительное наклонение, строчные, без точки в конце (Add, Fix, Update); весь header укладывается в 72 символа.
-
-### Body
-
-- Пустая строка после header, перенос строк на 72 символа.
-- Объясняет **почему** и альтернативы; что именно изменилось видно из diff.
-
-### Footer
-
-- `BREAKING CHANGE: <описание>` — всегда при `!` или ломающем изменении контракта.
-- `Refs: #<issue>`, `Closes #<issue>` — по необходимости.
-
-### Правила
-
-- Один коммит — одно логическое изменение; тесты и код своего изменения идут вместе.
-- Перед коммитом прогоняй тесты затронутого модуля; фиксируй в сообщении известные ограничения подхода.
-- Merge-коммиты и авто-генерация пусть создаёт GitLab; руками пишем только содержательные сообщения выше.
-
-### Примеры
-
-```
+```text
 feat(simulation): deliver edge closure events at entry time
 
 Van applies closures before entering an edge; an already-started

@@ -1,17 +1,12 @@
-# Участник 3 · Дамир. A* по дорожному графу
+# Member 3 · Damir · A* routing
 
-Сделай переиспользуемый поиск дорожного пути для предварительных оценок и для пересчёта в симуляции. Общее соглашение — в [плане команды](00_TEAM_PLAN.md).
+Build the shared [routing interface](00_TEAM_PLAN.md) for road-path estimates and closure-aware replanning.
 
-## Что сделать
+1. Build directed adjacency lists from `edges[].from` and `edges[].to`. Store edge IDs, kilometres and the selected period’s travel times. Support junctions without stations.
+2. Implement `make_router(case)` and `path(from_node, to_node, closed_edges=frozenset())`. Return ordered edge IDs and both costs. Exclude only the closed directions supplied by the caller. Same-node paths are empty. Return `None` for an unreachable destination.
+3. Minimize time per leg and use distance to break time ties. For A*, multiply straight-line distance by the minimum ratio of edge travel time to geometric endpoint separation. Use a zero heuristic when there is no safe coefficient. Cache by endpoints and the set of closures. Use stable tie-breaking.
+4. Member 4 owns event delivery and supplies the currently closed edges. The router recomputes from the node the van has reached.
 
-1. Построй список смежности из `edges[].from` и `edges[].to`. Для каждого направления сохрани его ID, длину и время `travel_minutes[case["period"]]`. Поддержи узлы без станций. Поиск работает по `node_id`, а преобразование из ID станции выполняется до вызова.
-2. Реализуй `make_router(case)` и `path(from_node, to_node, closed_edges=frozenset())`. Результат — упорядоченные `edge_ids`, время в минутах и расстояние в километрах. Закрытые дороги исключай по ID. Совпадающие узлы дают пустой путь, недостижимая цель — `None`. Обратные дороги имеют собственные ID и закрываются, только если вошли в событие.
-3. Для первого варианта минимизируй время на участке с учётом трафика. Для A* используй допустимую нижнюю оценку времени, если координаты пригодны: прямое расстояние до цели, умноженное на минимум отношения «время ребра / евклидово расстояние между его концами» по рёбрам с положительным геометрическим расстоянием. Если такой коэффициент не удаётся безопасно получить, используй нулевую эвристику. Оцени влияние выбора быстрого пути на общий пробег для защиты.
-4. Зафиксируй детерминированное разрешение равных вариантов и ключ кэша с учётом множества закрытых рёбер. Граф и период фиксированы для экземпляра маршрутизатора. С подпиской на события работает 4: он передаст актуальный набор закрытий и запросит пересчёт от узла, которого достиг фургон. При вызове поиска будущие события на результат не влияют.
+Test traffic-period changes, directed roads, a closure, cached paths under different closure sets, and unreachable nodes. Compare minimum times against independent Dijkstra. On the detour fixture, X → D is direct initially and becomes X → C → D once both directions of the direct road close.
 
-## Как проверить и кому передать
-
-- Проверь направленность, разные пути по периодам (`edge_traffic_changes_path`), разрыв пути после закрытия, обход через узел без станции и недостижимость. Сопоставь минимальное время A* с независимым поиском с нулевой эвристикой на нескольких небольших графах.
-- На `edge_closure_detour` проверь, что до закрытия из X в D используется X → D, а с закрытыми `X_D` и `D_X` получается X → C → D. Попроси 4 прогнать случай, когда фургон уже въехал на закрываемое ребро.
-- **Участникам 1 и 2** передай API и пример статического вызова. **Участнику 4** передай вызов после закрытия, обработку `None` и тесты. **Участнику 5** дай формулу эвристики и пример объезда для презентации.
-- Готово, когда один и тот же модуль обслуживает оценки и динамические пересчёты, а закрытие не приводит к возврату устаревшего пути из кэша.
+Hand members 1 and 2 the path API. Give member 4 a closure-aware example and the `None` behavior. Give member 5 the heuristic and the detour explanation.

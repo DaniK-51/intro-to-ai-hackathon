@@ -1,0 +1,23 @@
+{
+  "source_commit": "79791e3495df72af4c56f3fd0209bc673cf57677",
+  "solver_source_sha256": {
+    "allocation.py": "cba52d84f2f9099761cf2910e3dbcc295c3f78fa8403c8ec7f1fd3fcf86591da",
+    "routing.py": "3841f7cacd3848e27b091980a11fbacbff11ed26b1e2c89bd20b11a126c469c7",
+    "optimization/optimization.py": "d746b67069bde82295f8c718ef73f7e4406346a01ed51b46f557c4c7376f47f1",
+    "simulation.py": "a0ea28546cdbc37571927ba9dea4be9df382351f83af3978594309561d9ef529",
+    "solve.py": "9813dd020cdaaf80c46a51e701939e69dcb3c20555f4ecf97f0d5a8ed16bba27",
+    "benchmark_loader.py": "d20ad203fdfe28c3dcae9120a669b50e9ce8aaa8159b19d5e7a2f950299f760b",
+    "statuses.py": "62e380d934675a50482c43a36b7b2b0c9f1828b4ac2f5bcb1355756fea28e94e"
+  },
+  "evaluator_sha256": "20aafab6e95d3930856facebdc01c571ba0c60bfcc03573743e2cca2ec432e09",
+  "manifest_sha256": "2d565e01863157d43734cd97a441672a9371c2cdd3b79d333221d0c687b72db6",
+  "python": "3.11.9",
+  "cases": 1000,
+  "seed": 42,
+  "jobs": 6,
+  "tabu_budget": 2000,
+  "selection": [
+    "distance_km",
+    "makespan_minutes"
+  ]
+}
