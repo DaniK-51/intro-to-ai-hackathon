@@ -1,0 +1,16 @@
+[t=1] event received: closed edges D_X, X_D
+[t=2] v0 at X toward d: event received at t=1, reroute [X_D] -> [X_C, C_D]
+{
+  "status": "ok",
+  "case_id": "edge_closure_detour",
+  "method": "greedy",
+  "chosen": "greedy",
+  "complete": true,
+  "distance_km": 4.9,
+  "makespan_minutes": 8.0,
+  "unmet_target": 0,
+  "reroute_count": 1,
+  "candidates": [],
+  "output": "demo/edge_closure_detour.solution.json",
+  "reroute_log": "demo/edge_closure_detour.solution.reroutes.json"
+}
