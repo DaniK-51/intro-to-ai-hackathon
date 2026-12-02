@@ -1,67 +1,19 @@
-"""Unit tests and official benchmark adapter; no dependency in allocation.py."""
+"""Unit tests for the allocation module."""
 import copy
 import json
-import os
-import sys
-import unittest
-from collections import Counter
+from dataclasses import asdict
 from pathlib import Path
-from types import SimpleNamespace
+import unittest
 
 from allocation import AllocationError, build_greedy, to_stops
-
-ROOT = Path(os.environ.get('BENCHMARK_DIR', Path(__file__).parent / 'benchmarks_v2'))
-sys.path.insert(0, str(ROOT))
-from benchmark import RoadGraph, evaluate
-
-
-class TestRouter:
-    """Use official fastest-path implementation ONLY to test allocation."""
-    def __init__(self, case):
-        self.graph = RoadGraph(case)
-
-    def path(self, source, target, closed_edges=frozenset()):
-        result = self.graph.path(source, target, closed_edges)
-        return None if result is None else SimpleNamespace(
-            edge_ids=result[0], minutes=result[1], distance_km=result[2])
-
-    def close(self):
-        self.graph.path.cache_clear()
-
-
-def load_case(name):
-    return json.loads((ROOT / 'cases' / (name + '.json')).read_text(encoding='utf-8'))
-
-
-def check_invariants(case, plan):
-    balances = {s['id']: s['available'] - s['target'] for s in case['stations']}
-    capacities = {t['id']: t['capacity'] for t in case['trucks']}
-    assert set(plan) == set(capacities)
-    pickups, drops, ids = Counter(), Counter(), set()
-    for tid, transfers in plan.items():
-        for t in transfers:
-            assert t.id not in ids
-            ids.add(t.id)
-            assert type(t.count) is int and 0 < t.count <= capacities[tid]
-            assert balances[t.from_station_id] > 0 and balances[t.to_station_id] < 0
-            pickups[t.from_station_id] += t.count
-            drops[t.to_station_id] += t.count
-    for sid, balance in balances.items():
-        assert pickups[sid] == max(balance, 0)
-        assert drops[sid] == max(-balance, 0)
-    for route in to_stops(plan)['routes']:
-        load = 0
-        for stop in route['stops']:
-            load += stop.get('pickup', 0) - stop.get('drop', 0)
-            assert 0 <= load <= capacities[route['truck_id']]
-        assert load == 0
+from allocation_test_support import ReferenceRouter, check_invariants, evaluate, load_case
 
 
 class AllocationTests(unittest.TestCase):
     def solve(self, name):
         case = load_case(name)
         original = copy.deepcopy(case)
-        router = TestRouter(case)
+        router = ReferenceRouter(case)
         try:
             plan = build_greedy(case, router)
             self.assertEqual(plan, build_greedy(case, router))
@@ -95,7 +47,7 @@ class AllocationTests(unittest.TestCase):
     def test_unreachable(self):
         case = load_case('edge_single_transfer')
         case['edges'] = []
-        router = TestRouter(case)
+        router = ReferenceRouter(case)
         try:
             with self.assertRaisesRegex(AllocationError, 'no reachable'):
                 build_greedy(case, router)
@@ -105,7 +57,7 @@ class AllocationTests(unittest.TestCase):
     def test_impossible_deadline(self):
         case = load_case('edge_single_transfer')
         case['deadline_minutes'] = 0.01
-        router = TestRouter(case)
+        router = ReferenceRouter(case)
         try:
             with self.assertRaisesRegex(AllocationError, 'deadline'):
                 build_greedy(case, router)
@@ -115,12 +67,76 @@ class AllocationTests(unittest.TestCase):
     def test_unbalanced_stock(self):
         case = load_case('edge_single_transfer')
         case['stations'][0]['available'] += 1
-        router = TestRouter(case)
+        router = ReferenceRouter(case)
         try:
             with self.assertRaisesRegex(AllocationError, 'stock'):
                 build_greedy(case, router)
         finally:
             router.close()
+
+    def test_delivery_unreachable(self):
+        case = load_case('edge_single_transfer')
+        dest = next(s['node_id'] for s in case['stations'] if s['available'] < s['target'])
+        case['edges'] = [e for e in case['edges'] if e['to'] != dest]
+        router = ReferenceRouter(case)
+        try:
+            with self.assertRaisesRegex(AllocationError, 'no reachable delivery path'):
+                build_greedy(case, router)
+        finally:
+            router.close()
+
+    def test_approach_unreachable(self):
+        case = load_case('edge_single_transfer')
+        # Both trucks start at the destination, which has no outgoing roads.
+        dest = next(s['node_id'] for s in case['stations'] if s['available'] < s['target'])
+        for truck in case['trucks']:
+            truck['start_node_id'] = dest
+        case['edges'] = [e for e in case['edges'] if e['from'] != dest]
+        router = ReferenceRouter(case)
+        try:
+            with self.assertRaisesRegex(AllocationError, 'no reachable approach'):
+                build_greedy(case, router)
+        finally:
+            router.close()
+
+    def test_nonempty_truck(self):
+        case = load_case('edge_single_transfer')
+        case['trucks'][0]['initial_load'] = 1
+        router = ReferenceRouter(case)
+        try:
+            with self.assertRaisesRegex(AllocationError, 'empty trucks'):
+                build_greedy(case, router)
+        finally:
+            router.close()
+
+    def test_invalid_capacity(self):
+        case = load_case('edge_single_transfer')
+        case['trucks'][0]['capacity'] = 0
+        router = ReferenceRouter(case)
+        try:
+            with self.assertRaisesRegex(AllocationError, 'positive capacities'):
+                build_greedy(case, router)
+        finally:
+            router.close()
+
+    def test_saved_examples(self):
+        examples = Path(__file__).parent / 'examples'
+        for prefix in ('example', 'control', 'multi_transfer'):
+            with self.subTest(prefix=prefix):
+                def read(suffix):
+                    return json.loads((examples / f'{prefix}_{suffix}.json').read_text(encoding='utf-8'))
+                case = read('case')
+                self.assertEqual(case, load_case(case['id']))
+                router = ReferenceRouter(case)
+                try:
+                    plan = build_greedy(case, router)
+                    self.assertEqual({tid: [asdict(t) for t in route] for tid, route in plan.items()}, read('plan'))
+                    self.assertEqual(to_stops(plan), read('stops'))
+                    self.assertEqual(evaluate(case, to_stops(plan)), read('evaluation'))
+                    if prefix == 'multi_transfer':
+                        self.assertTrue(any(len(route) > 1 for route in plan.values()))
+                finally:
+                    router.close()
 
     def test_reassign_for_tabu(self):
         plan = self.solve('edge_parallel_vans')

@@ -1,6 +1,6 @@
 """Greedy allocation of scooter transfers. Routing is injected by the caller."""
-from dataclasses import dataclass
-from typing import Dict, List
+from dataclasses import dataclass, field
+from typing import Dict, List, NamedTuple, Optional
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,66 @@ class AllocationError(ValueError):
     """The greedy planner could not construct a complete feasible plan."""
 
 
+@dataclass
+class TruckState:
+    position: str
+    capacity: int
+    elapsed: float = 0.0
+    transfers: List[Transfer] = field(default_factory=list)
+
+
+class Candidate(NamedTuple):
+    finish: float
+    km_per_scooter: float
+    truck_id: str
+    source_id: str
+    count: int
+
+    @property
+    def key(self):
+        # Count determines the amount moved, not the tie-breaking order.
+        return self.finish, self.km_per_scooter, self.truck_id, self.source_id
+
+
+def _best_candidate(dest, stations, sources, balance, states, path, deadline) -> Candidate:
+    """Choose the earliest feasible delivery; break ties by km/scooter and IDs."""
+    best: Optional[Candidate] = None
+    delivery_reachable = False
+    pair_reachable = False
+    dest_node = stations[dest]['node_id']
+    for source in sources:
+        if balance[source] <= 0:
+            continue
+        source_node = stations[source]['node_id']
+        delivery = path(source_node, dest_node)
+        if delivery is None:
+            continue
+        delivery_reachable = True
+        for tid, state in states.items():
+            approach = path(state.position, source_node)
+            if approach is None:
+                continue
+            pair_reachable = True
+            count = min(balance[source], -balance[dest], state.capacity)
+            finish = state.elapsed + approach.minutes + delivery.minutes
+            if finish > deadline + 1e-9:
+                continue
+            km_per_scooter = (approach.distance_km + delivery.distance_km) / count
+            candidate = Candidate(finish, km_per_scooter, tid, source, count)
+            if best is None or candidate.key < best.key:
+                best = candidate
+
+    if best is None:
+        if pair_reachable:
+            reason = 'no candidate within deadline'
+        elif delivery_reachable:
+            reason = 'no reachable approach from a truck to a usable source'
+        else:
+            reason = 'no reachable delivery path from a surplus station to destination'
+        raise AllocationError(f'{dest}: {reason}; remaining deficit = {-balance[dest]}')
+    return best
+
+
 def build_greedy(case, router) -> Plan:
     """Return pickup-delivery pairs for every truck, including idle trucks.
 
@@ -33,9 +93,8 @@ def build_greedy(case, router) -> Plan:
     if any(t['initial_load'] != 0 or t['capacity'] <= 0 for t in trucks.values()):
         raise AllocationError('Expected empty trucks with positive capacities.')
 
-    plan: Plan = {tid: [] for tid in sorted(trucks)}
-    position = {tid: t['start_node_id'] for tid, t in trucks.items()}
-    elapsed = {tid: 0.0 for tid in trucks}
+    states = {tid: TruckState(trucks[tid]['start_node_id'], trucks[tid]['capacity'])
+              for tid in sorted(trucks)}
     deadline = case['deadline_minutes']
     cache = {}
 
@@ -53,44 +112,17 @@ def build_greedy(case, router) -> Plan:
     transfer_id = 0
 
     for dest in destinations:
-        dest_node = stations[dest]['node_id']
         while balance[dest] < 0:
-            best = None
-            reachable = False
-            for source in sources:
-                if balance[source] <= 0:
-                    continue
-                source_node = stations[source]['node_id']
-                delivery = path(source_node, dest_node)
-                if delivery is None:
-                    continue
-                for tid in plan:
-                    approach = path(position[tid], source_node)
-                    if approach is None:
-                        continue
-                    reachable = True
-                    count = min(balance[source], -balance[dest], trucks[tid]['capacity'])
-                    finish = elapsed[tid] + approach.minutes + delivery.minutes
-                    if finish > deadline + 1e-9:
-                        continue
-                    km_per_scooter = (approach.distance_km + delivery.distance_km) / count
-                    candidate = (finish, km_per_scooter, tid, source, count)
-                    if best is None or candidate < best:
-                        best = candidate
-
-            if best is None:
-                reason = 'no candidate within deadline' if reachable else 'no reachable source/truck pair'
-                raise AllocationError(f'{dest}: {reason}; remaining deficit = {-balance[dest]}')
-
-            finish, _, tid, source, count = best
+            best = _best_candidate(dest, stations, sources, balance, states, path, deadline)
+            state = states[best.truck_id]
             transfer_id += 1
-            plan[tid].append(Transfer(f't{transfer_id:04d}', source, dest, count))
-            balance[source] -= count
-            balance[dest] += count
-            position[tid] = dest_node
-            elapsed[tid] = finish
+            state.transfers.append(Transfer(f't{transfer_id:04d}', best.source_id, dest, best.count))
+            balance[best.source_id] -= best.count
+            balance[dest] += best.count
+            state.position = stations[dest]['node_id']
+            state.elapsed = best.finish
 
-    return plan
+    return {tid: state.transfers for tid, state in states.items()}
 
 
 def to_stops(plan: Plan) -> dict:

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from allocation import build_greedy, to_stops
-from test_allocation import ROOT, TestRouter, check_invariants, evaluate
+from allocation_test_support import ROOT, ReferenceRouter, check_invariants, evaluate
 
 
 def main():
@@ -16,7 +16,7 @@ def main():
     rows = []
     for entry in manifest['cases']:
         case = json.loads((ROOT / entry['file']).read_text(encoding='utf-8'))
-        router = TestRouter(case)
+        router = ReferenceRouter(case)
         row = dict(case=entry['id'], difficulty=entry['difficulty'], complete=False,
                    transfers='', distance_km='', makespan_minutes='', error='')
         try:
@@ -24,8 +24,8 @@ def main():
             check_invariants(case, plan)
             row['transfers'] = sum(map(len, plan.values()))
             result = evaluate(case, to_stops(plan))
-            row.update(complete=result['complete'], distance_km=result['distance_km'],
-                       makespan_minutes=result['makespan_minutes'])
+            row.update(complete=result['complete'], distance_km=f"{result['distance_km']:.2f}",
+                       makespan_minutes=f"{result['makespan_minutes']:.2f}")
         except (ValueError, AssertionError) as exc:
             row['error'] = str(exc) or 'invariant failed'
         finally:
