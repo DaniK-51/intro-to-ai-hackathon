@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+/smoke_results.csv
+/full_results.csv
+/archived_stop_plan_results.csv
+/team_integration.csv
+/full_stop_plan_results.csv
+/unit_test_log.txt
+/optimization_review_full.csv
+/optimization_review_smoke.csv
