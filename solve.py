@@ -13,7 +13,8 @@ played back by simulation.simulate() with explicit edge_ids and then
 verified with the official evaluate(); only complete solutions enter
 the selection, which takes (distance_km, makespan_minutes)
 lexicographically. The winner is written to --output and its replans
-to <output-stem>.reroutes.json (e.g. introai-solution.reroutes.json).
+next to it as <solution>.reroutes.json (introai-solution.json ->
+introai-solution.json.reroutes.json, per 04_SIMULATION.md).
 
 A JSON status goes to stdout. Exit code 0 only when a complete
 solution was written. Otherwise no files are written and the status
@@ -24,22 +25,24 @@ events unfold (no detour, deadline overrun, unmet target). The router
 comes from routing.py when present, else from the temporary stub.
 """
 import argparse
-import importlib.util
 import json
 from pathlib import Path
+from typing import NamedTuple
 
 import allocation
-from simulation import SimulationError, simulate
+from benchmark_loader import load_benchmark
+from simulation import SimulationError, Status, simulate
 
-ROOT = Path(__file__).resolve().parent
 
+class Candidate(NamedTuple):
+    """A replayed plan that the official evaluator reports complete."""
 
-def _load_benchmark():
-    spec = importlib.util.spec_from_file_location(
-        "official_benchmark", ROOT / "benchmarks_v2" / "benchmark.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    name: str
+    distance_km: float
+    makespan_minutes: float
+    solution: dict
+    reroute_log: dict
+    metrics: dict
 
 
 def _load_optimization():
@@ -63,7 +66,7 @@ def _require_edge_ids(solution):
                     f"{route['truck_id']}: stop {stop['station_id']} lacks edge_ids")
 
 
-def solve(case, *, method="greedy", seed=42, budget=2000, router=None, verbose=False):
+def solve(case, *, method="greedy", seed=42, budget=2000, verbose=False):
     """Replay greedy (and tabu) plans and pick the best complete one.
 
     Returns a status record. On success it holds status "ok", the chosen
@@ -71,14 +74,13 @@ def solve(case, *, method="greedy", seed=42, budget=2000, router=None, verbose=F
     (solution, reroute_log) pair. Otherwise it lists per-candidate
     diagnostics instead of the pair.
     """
-    benchmark = _load_benchmark()
-    if router is None:
-        router = _make_router(case)
+    benchmark = load_benchmark()
+    router = _make_router(case)
     try:
         greedy_plan = allocation.build_greedy(case, router)
     except (allocation.AllocationError, ValueError) as error:
-        return {"status": "error", "case_id": case.get("id"), "method": method,
-                "candidates": [{"name": "greedy", "status": "error",
+        return {"status": Status.ERROR, "case_id": case.get("id"), "method": method,
+                "candidates": [{"name": "greedy", "status": Status.ERROR,
                                 "reason": str(error)}]}
     candidates = [("greedy", greedy_plan)]
     if method == "tabu":
@@ -90,7 +92,7 @@ def solve(case, *, method="greedy", seed=42, budget=2000, router=None, verbose=F
 
     records = []
     complete = []
-    for order, (name, plan) in enumerate(candidates):
+    for name, plan in candidates:
         try:
             stop_plan = allocation.to_stops(plan)
             solution, log = simulate(case, stop_plan, router, verbose=verbose)
@@ -102,24 +104,30 @@ def solve(case, *, method="greedy", seed=42, budget=2000, router=None, verbose=F
                             "at_minute": error.at_minute, "reason": error.reason})
             continue
         except (ValueError, KeyError, TypeError) as error:
-            records.append({"name": name, "status": "error", "reason": str(error)})
+            records.append({"name": name, "status": Status.ERROR,
+                            "reason": str(error)})
             continue
         if metrics["complete"]:
-            complete.append((metrics["distance_km"], metrics["makespan_minutes"],
-                             order, name, solution, log, metrics))
+            complete.append(Candidate(name, metrics["distance_km"],
+                                      metrics["makespan_minutes"],
+                                      solution, log, metrics))
         else:
-            records.append({"name": name, "status": "incomplete",
+            records.append({"name": name, "status": Status.INCOMPLETE,
                             "unmet_target": metrics["unmet_target"],
                             "reason": "official evaluate reports incomplete"})
     if not complete:
-        status = "incomplete" if any(r["status"] == "incomplete" for r in records) else "error"
+        status = (Status.INCOMPLETE
+                  if any(r["status"] == Status.INCOMPLETE for r in records)
+                  else Status.ERROR)
         return {"status": status, "case_id": case.get("id"), "method": method,
                 "candidates": records}
-    distance_km, makespan, _, name, solution, log, metrics = min(complete)
-    return {"status": "ok", "case_id": case.get("id"), "method": method,
-            "chosen": name, "distance_km": distance_km,
-            "makespan_minutes": makespan, "metrics": metrics,
-            "solution": solution, "reroute_log": log, "candidates": records}
+    best = min(complete, key=lambda candidate:
+               (candidate.distance_km, candidate.makespan_minutes))
+    return {"status": Status.OK, "case_id": case.get("id"), "method": method,
+            "chosen": best.name, "distance_km": best.distance_km,
+            "makespan_minutes": best.makespan_minutes, "metrics": best.metrics,
+            "solution": best.solution, "reroute_log": best.reroute_log,
+            "candidates": records}
 
 
 def _write_json(path, value):
@@ -142,15 +150,15 @@ def main(argv=None):
     case = json.loads(args.case.read_text(encoding="utf-8-sig"))
     result = solve(case, method=args.method, seed=args.seed,
                    budget=args.budget, verbose=args.verbose)
-    if result["status"] != "ok":
+    if result["status"] != Status.OK:
         print(json.dumps(result, indent=2, ensure_ascii=False))
         return 1
-    log_path = args.output.with_suffix(".reroutes.json")
+    log_path = Path(f"{args.output}.reroutes.json")
     _write_json(args.output, result["solution"])
     _write_json(log_path, result["reroute_log"])
-    summary = {"status": "ok", "case_id": result["case_id"], "method": result["method"],
-               "chosen": result["chosen"], "complete": True,
-               "distance_km": result["distance_km"],
+    summary = {"status": Status.OK, "case_id": result["case_id"],
+               "method": result["method"], "chosen": result["chosen"],
+               "complete": True, "distance_km": result["distance_km"],
                "makespan_minutes": result["makespan_minutes"],
                "unmet_target": result["metrics"]["unmet_target"],
                "reroute_count": len(result["reroute_log"]["reroutes"]),

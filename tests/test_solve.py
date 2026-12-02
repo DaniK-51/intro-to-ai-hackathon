@@ -80,7 +80,7 @@ class TestSolve(unittest.TestCase):
                                           "--output", str(output)])
             self.assertEqual(code, 0)
             solution = json.loads(output.read_text())
-            log = json.loads(output.with_suffix(".reroutes.json").read_text())
+            log = json.loads(Path(f"{output}.reroutes.json").read_text())
         self.assertIn("status", json.loads(console.getvalue()))
         self.assertEqual(set(solution), {"routes"})
         self.assertEqual(set(log), {"reroutes"})

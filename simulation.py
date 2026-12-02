@@ -19,33 +19,44 @@ reroute log with the fields VIZUALIZATOR_GUIDE expects (at_minute is
 the recalculation time at the node; the console shows the receipt time
 of the triggering event as well).
 
-Closure events are applied at the first decision at or after their
-at_minute (with the evaluator's 1e-9 tolerance). Trucks only make
-decisions at node arrivals, so the closed set seen by every decision is
-identical to evaluate()'s.
+Closure events are delivered at their at_minute, interleaved with van
+arrivals in time order, so the simulation learns about a closure the
+moment it happens. A closure landing within the evaluator's 1e-9
+tolerance just after a node arrival still applies before that
+departure, exactly like evaluate().
 
 Failures raise SimulationError carrying a status for the solver:
-"error" — the plan is invalid on its face or violates stock, load or
-capacity while playing back (unknown ids, bad quantities); "incomplete"
-— the plan cannot be finished as events unfold (no detour after a
-closure, deadline overrun). truck_id and at_minute localize the cause.
+Status.ERROR — the plan is invalid on its face or violates stock, load
+or capacity while playing back (unknown ids, bad quantities);
+Status.INCOMPLETE — the plan cannot be finished as events unfold (no
+detour after a closure, deadline overrun). truck_id and at_minute
+localize the cause.
 """
+from enum import StrEnum
 from heapq import heapify, heappop, heappush
 
 EPS = 1e-9
+
+
+class Status(StrEnum):
+    """Outcome vocabulary shared by the simulator and the solver."""
+
+    OK = "ok"
+    ERROR = "error"
+    INCOMPLETE = "incomplete"
 
 
 class SimulationError(ValueError):
     """The candidate plan cannot be replayed as a valid complete solution."""
 
     def __init__(self, status, reason, truck_id=None, at_minute=None):
-        self.status = status
+        self.status = Status(status)
         self.reason = reason
         self.truck_id = truck_id
         self.at_minute = at_minute
         where = f"truck {truck_id}" if truck_id else "plan"
         when = f" at minute {at_minute:g}" if at_minute is not None else ""
-        super().__init__(f"[{status}] {where}{when}: {reason}")
+        super().__init__(f"[{self.status}] {where}{when}: {reason}")
 
 
 class _Van:
@@ -62,27 +73,31 @@ class _Van:
 def _parse_stop_plan(stop_plan, stations, trucks):
     if (not isinstance(stop_plan, dict) or set(stop_plan) != {"routes"}
             or not isinstance(stop_plan["routes"], list)):
-        raise SimulationError("error", "stop plan must contain only a routes list")
+        raise SimulationError(Status.ERROR, "stop plan must contain only a routes list")
     routes = {}
     for route in stop_plan["routes"]:
         if (not isinstance(route, dict) or set(route) != {"truck_id", "stops"}
                 or not isinstance(route["stops"], list)):
-            raise SimulationError("error", "route must contain truck_id and stops only")
+            raise SimulationError(Status.ERROR,
+                                  "route must contain truck_id and stops only")
         tid = route["truck_id"]
         if tid not in trucks:
-            raise SimulationError("error", f"unknown truck {tid}", tid)
+            raise SimulationError(Status.ERROR, f"unknown truck {tid}", tid)
         if tid in routes:
-            raise SimulationError("error", f"repeated route for truck {tid}", tid)
+            raise SimulationError(Status.ERROR, f"repeated route for truck {tid}", tid)
         parsed = []
         for stop in route["stops"]:
             if not isinstance(stop, dict) or set(stop) - {"station_id", "pickup", "drop"}:
-                raise SimulationError("error", f"invalid stop fields on truck {tid}", tid)
+                raise SimulationError(Status.ERROR,
+                                      f"invalid stop fields on truck {tid}", tid)
             sid = stop["station_id"]
             if sid not in stations:
-                raise SimulationError("error", f"unknown station {sid}", tid)
+                raise SimulationError(Status.ERROR, f"unknown station {sid}", tid)
             pickup, drop = stop.get("pickup", 0), stop.get("drop", 0)
             if type(pickup) is not int or type(drop) is not int or pickup < 0 or drop < 0:
-                raise SimulationError("error", f"quantities must be non-negative integers at {sid}", tid)
+                raise SimulationError(
+                    Status.ERROR,
+                    f"quantities must be non-negative integers at {sid}", tid)
             parsed.append({"station_id": sid, "pickup": pickup, "drop": drop})
         routes[tid] = parsed
     return routes
@@ -104,30 +119,46 @@ def simulate(case, stop_plan, router, *, verbose=False):
 
     stock = {sid: s["available"] for sid, s in stations.items()}
     events = sorted(case.get("events", []), key=lambda event: event["at_minute"])
+    delivered = [False] * len(events)
     closed = set()
     closed_at = {}
     next_event = 0
     reroutes = []
 
-    def deliver(cutoff):
+    def deliver(index):
+        event = events[index]
+        for edge_id in event["edge_ids"]:
+            closed.add(edge_id)
+            closed_at.setdefault(edge_id, event["at_minute"])
+        if verbose:
+            print(f"[t={event['at_minute']:g}] event received: "
+                  f"closed edges {', '.join(sorted(event['edge_ids']))}")
+
+    def deliver_due(minute):
+        """Deliver events due at a decision: at_minute <= minute + EPS."""
         nonlocal next_event
-        while next_event < len(events) and events[next_event]["at_minute"] <= cutoff + EPS:
-            event = events[next_event]
-            for edge_id in event["edge_ids"]:
-                closed.add(edge_id)
-                closed_at.setdefault(edge_id, event["at_minute"])
-            if verbose:
-                print(f"[t={event['at_minute']:g}] event received: "
-                      f"closed edges {', '.join(sorted(event['edge_ids']))}")
+        while (next_event < len(events)
+               and events[next_event]["at_minute"] <= minute + EPS):
+            if not delivered[next_event]:
+                delivered[next_event] = True
+                deliver(next_event)
             next_event += 1
 
     vans = {tid: _Van(trucks[tid]) for tid in routes}
-    queue = [(0.0, tid) for tid in routes]
+    queue = [(0.0, 1, "truck", tid) for tid in routes]
+    queue.extend((event["at_minute"], 0, "event", index)
+                 for index, event in enumerate(events))
     heapify(queue)
 
     while queue:
-        minute, tid = heappop(queue)
-        deliver(minute)
+        minute, _, kind, ref = heappop(queue)
+        if kind == "event":
+            if not delivered[ref]:
+                delivered[ref] = True
+                deliver(ref)
+            continue
+        tid = ref
+        deliver_due(minute)
         van = vans[tid]
         stops = routes[tid]
         while van.stop_index < len(stops):
@@ -138,72 +169,77 @@ def simulate(case, stop_plan, router, *, verbose=False):
                 path = router.path(van.node, target, frozenset(closed))
                 if path is None:
                     raise SimulationError(
-                        "incomplete", f"no route from {van.node} to {sid}", tid, minute)
+                        Status.INCOMPLETE,
+                        f"no route from {van.node} to {sid}", tid, minute)
                 van.remaining = list(path.edge_ids)
             else:
-                hit = sorted(edge_id for edge_id in van.remaining if edge_id in closed)
-                if hit:
+                closed_in_remainder = sorted(
+                    edge_id for edge_id in van.remaining if edge_id in closed)
+                if closed_in_remainder:
                     old = list(van.remaining)
                     path = router.path(van.node, target, frozenset(closed))
                     new = list(path.edge_ids) if path is not None else None
-                    event_minute = min(closed_at[edge_id] for edge_id in hit)
+                    event_minute = min(closed_at[edge_id]
+                                       for edge_id in closed_in_remainder)
                     reroutes.append({
                         "at_minute": minute, "truck_id": tid, "node_id": van.node,
-                        "station_id": sid, "closed_edge_ids": hit,
+                        "station_id": sid, "closed_edge_ids": closed_in_remainder,
                         "old_edge_ids": old, "new_edge_ids": new,
                     })
                     if verbose:
-                        shown_new = ", ".join(new) if new else "(no detour)"
+                        new_edges_text = ", ".join(new) if new else "(no detour)"
                         print(f"[t={minute:g}] {tid} at {van.node} toward {sid}: "
                               f"event received at t={event_minute:g}, "
-                              f"reroute [{', '.join(old)}] -> [{shown_new}]")
+                              f"reroute [{', '.join(old)}] -> [{new_edges_text}]")
                     if path is None:
                         raise SimulationError(
-                            "incomplete",
-                            f"no detour from {van.node} to {sid} after closing {hit}",
+                            Status.INCOMPLETE,
+                            f"no detour from {van.node} to {sid} "
+                            f"after closing {closed_in_remainder}",
                             tid, minute)
                     van.remaining = list(path.edge_ids)
             if van.remaining:
                 edge = edges.get(van.remaining[0])
                 if edge is None or edge["from"] != van.node:
                     raise SimulationError(
-                        "error", f"router path broken at {van.remaining[0]}", tid, minute)
+                        Status.ERROR, f"router path broken at {van.remaining[0]}",
+                        tid, minute)
                 if edge["id"] in closed:
                     raise SimulationError(
-                        "error", f"entering closed edge {edge['id']}", tid, minute)
+                        Status.ERROR, f"entering closed edge {edge['id']}", tid, minute)
                 arrival = minute + edge["travel_minutes"][period]
                 if arrival > deadline + EPS:
                     raise SimulationError(
-                        "incomplete",
+                        Status.INCOMPLETE,
                         f"deadline {deadline:g} exceeded on {edge['id']} "
                         f"(arrival {arrival:g})", tid, minute)
                 van.leg_edges.append(edge["id"])
                 van.remaining.pop(0)
                 van.node = edge["to"]
-                heappush(queue, (arrival, tid))
+                heappush(queue, (arrival, 1, "truck", tid))
                 break
             # Standing at the stop's node: drop first, then pick up.
             pickup, drop = stop["pickup"], stop["drop"]
             if drop > van.load or pickup > stock[sid] + drop:
                 raise SimulationError(
-                    "error", f"insufficient stock or load at {sid}", tid, minute)
+                    Status.ERROR, f"insufficient stock or load at {sid}", tid, minute)
             load = van.load - drop + pickup
             if load > van.capacity:
-                raise SimulationError("error", f"capacity exceeded at {sid}", tid, minute)
+                raise SimulationError(
+                    Status.ERROR, f"capacity exceeded at {sid}", tid, minute)
             stock[sid] += drop - pickup
             van.load = load
-            out = {"station_id": sid}
+            out_stop = {"station_id": sid}
             if pickup > 0:
-                out["pickup"] = pickup
+                out_stop["pickup"] = pickup
             if drop > 0:
-                out["drop"] = drop
-            out["edge_ids"] = list(van.leg_edges)
-            van.out_stops.append(out)
+                out_stop["drop"] = drop
+            out_stop["edge_ids"] = list(van.leg_edges)
+            van.out_stops.append(out_stop)
             van.stop_index += 1
             van.leg_edges = []
             van.remaining = None
 
-    deliver(float("inf"))  # log events past the last departure as received
     solution = {"routes": [{"truck_id": tid, "stops": vans[tid].out_stops}
                            for tid in routes]}
     return solution, {"reroutes": reroutes}

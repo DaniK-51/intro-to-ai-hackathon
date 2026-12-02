@@ -7,29 +7,20 @@ at the same minute as the entry, and finishing an already-started
 traversal.
 """
 import copy
-import importlib.util
 import io
 import json
 import pathlib
 import unittest
 from contextlib import redirect_stdout
 
+from benchmark_loader import load_benchmark
 from routing_stub import make_router
 from simulation import SimulationError, simulate
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BENCHMARKS = ROOT / "benchmarks_v2"
 
-
-def _load_evaluator():
-    spec = importlib.util.spec_from_file_location(
-        "official_benchmark", BENCHMARKS / "benchmark.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-benchmark = _load_evaluator()
+benchmark = load_benchmark()
 
 # Fixture -> number of replans our simulation must perform. The archive
 # reference for edge_submitted_detour ships a hand-picked explicit path,

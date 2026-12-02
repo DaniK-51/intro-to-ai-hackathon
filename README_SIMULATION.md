@@ -10,6 +10,7 @@ JSON for the official evaluator and the visualizer.
 |---|---|
 | `simulation.py` | `simulate(case, stop_plan, router) -> (solution, reroute_log)` — the replay engine |
 | `solve.py` | CLI: build plans (greedy / tabu), replay, verify with `evaluate`, pick the winner |
+| `benchmark_loader.py` | Shared in-process loader for the official `benchmarks_v2/benchmark.py` |
 | `routing_stub.py` | Temporary `make_router(case)` (fastest-path Dijkstra). Used only until `routing.py` lands; `solve.py` prefers `routing.py` automatically |
 | `tests/test_simulation.py`, `tests/test_solve.py` | Run with `python3 -m unittest discover -s tests -t .` |
 
@@ -40,9 +41,9 @@ python3 benchmarks_v2/benchmark.py evaluate \
 Flags: `--seed` (default 42), `--budget` (tabu neighbor evaluations,
 default 2000), `--verbose` (print event receipts and replans).
 
-Files written: the Solution JSON to `--output` and the reroute log to
-`<output-stem>.reroutes.json` (`introai-solution.json` ->
-`introai-solution.reroutes.json`). A JSON status is printed to stdout.
+Files written: the Solution JSON to `--output` and the reroute log
+next to it as `<solution>.reroutes.json` (`introai-solution.json` ->
+`introai-solution.json.reroutes.json`). A JSON status is printed to stdout.
 Exit code is 0 only when a complete solution was written; otherwise no
 files are written and the status carries per-candidate diagnostics.
 
@@ -54,7 +55,8 @@ candidates on top). Both metrics and the route sheets (`routes[].visits`,
 
 ## Statuses: how to tell "incomplete" from "error"
 
-Reported per candidate in the stdout status JSON:
+Reported per candidate in the stdout status JSON; the codes are
+`simulation.Status` (`ok` / `error` / `incomplete`):
 
 - **`error`** — the plan is invalid on its face or breaks a hard rule
   while playing back: unknown ids, negative quantities, stock or load
@@ -86,8 +88,10 @@ per real replan, fields exactly:
 ```
 
 The evaluator counts no reroutes for explicit paths, so team replans
-are counted from this log only. `closed_edge_ids` is the intersection
-of closed edges with the undriven remainder (the evaluator's rule);
+are counted from this log only. Closure events are delivered at their
+`at_minute`, interleaved with van arrivals. `closed_edge_ids` is the
+intersection of closed edges with the undriven remainder (the
+evaluator's rule);
 the console `--verbose` line additionally shows the receipt time of
 the triggering event, e.g. the closure arrives at minute 1 while the
 van drives, and the path is rebuilt at minute 2 on arrival at X. A leg
@@ -112,7 +116,7 @@ The event arrives at minute 1, after the van entered `A_X`; the
 traversed prefix stays (`A_X, X_C, C_D` in the solution) and the van
 finishes the transfer via the detour. Files for the visualizer and the
 evaluation block: `demo/edge_closure_detour.solution.json`,
-`demo/edge_closure_detour.solution.reroutes.json`,
+`demo/edge_closure_detour.solution.json.reroutes.json`,
 `demo/edge_closure_detour.metrics.json` (official `evaluate` output —
 `complete: true`, 8 minutes, 4.9 km, matching the archive reference).
 
