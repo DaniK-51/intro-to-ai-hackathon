@@ -7,9 +7,12 @@ an empty closure set; the integrator must simulate and evaluate candidates.
 
 from collections import Counter, deque
 from collections.abc import Mapping
+from dataclasses import dataclass
+from enum import Enum
 from functools import lru_cache
 from math import fsum, isfinite
 import random
+from typing import NamedTuple
 
 DEFAULT_SEED = 42
 DEFAULT_BUDGET = 2000
@@ -17,6 +20,40 @@ TABU_TENURE = 5          # Remember removed route arcs for five accepted moves.
 MAX_CANDIDATES = 5        # The original Greedy plan is checked separately.
 NEIGHBORS_PER_STEP = 80   # Random sample per step, bounded by remaining budget.
 EPS = 1e-9               # Same deadline tolerance as benchmark v2.
+
+
+class Cost(NamedTuple):
+    """Ordered distance/time cost; plan-level minutes mean makespan."""
+
+    distance_km: float
+    minutes: float
+
+
+class MoveKind(Enum):
+    RELOCATE = 'relocate'
+    SWAP = 'swap'
+
+
+@dataclass(frozen=True)
+class Move:
+    """Move a complete transfer or exchange two complete transfers."""
+
+    kind: MoveKind
+    source_vehicle: int
+    source_index: int
+    target_vehicle: int
+    target_index: int
+
+
+# Reserved endpoints; transfer indices are always non-negative.
+ROUTE_START = -1
+ROUTE_END = -2
+
+
+class Arc(NamedTuple):
+    vehicle: int
+    predecessor: int
+    successor: int
 
 
 def _index(items):
@@ -99,7 +136,7 @@ class _Problem:
                 minutes, km = float(path.minutes), float(path.distance_km)
                 if not (isfinite(minutes) and isfinite(km) and minutes >= 0 and km >= 0):
                     raise ValueError('Router returned an invalid path cost')
-                self.path_cache[key] = (km, minutes)
+                self.path_cache[key] = Cost(km, minutes)
         return self.path_cache[key]
 
     def _route_cost(self, vehicle, route):
@@ -116,11 +153,11 @@ class _Problem:
                 return None
             legs.extend((approach, delivery))
             current = target
-        km = fsum(leg[0] for leg in legs)
-        minutes = fsum(leg[1] for leg in legs)
+        km = fsum(leg.distance_km for leg in legs)
+        minutes = fsum(leg.minutes for leg in legs)
         if minutes > self.deadline + EPS:
             return None
-        return km, minutes
+        return Cost(km, minutes)
 
     def decode(self, state):
         # Fresh dictionary and route lists. Transfer objects are only read;
@@ -133,7 +170,8 @@ def _score(costs):
     if any(cost is None for cost in costs):
         return None
     # Compare lexicographically: distance first, makespan second.
-    return fsum(c[0] for c in costs), max(c[1] for c in costs)
+    return Cost(fsum(c.distance_km for c in costs),
+                max(c.minutes for c in costs))
 
 
 def estimate_plan(case, plan, router):
@@ -160,19 +198,20 @@ def _moves(state):
             for j in range(size + 1):
                 if v == w and i == j:
                     continue
-                moves.append(('relocate', v, i, w, j))
+                moves.append(Move(MoveKind.RELOCATE, v, i, w, j))
     for a, (v, i) in enumerate(positions):
         for w, j in positions[a + 1:]:
-            moves.append(('swap', v, i, w, j))
+            moves.append(Move(MoveKind.SWAP, v, i, w, j))
     return moves
 
 
 def _apply(state, move):
-    kind, v, i, w, j = move
+    v, i = move.source_vehicle, move.source_index
+    w, j = move.target_vehicle, move.target_index
     result = list(state)
     left = list(state[v])
     right = left if v == w else list(state[w])
-    if kind == 'relocate':
+    if move.kind is MoveKind.RELOCATE:
         right.insert(j, left.pop(i))
     else:
         left[i], right[j] = right[j], left[i]
@@ -181,9 +220,8 @@ def _apply(state, move):
 
 
 def _arcs(vehicle, route):
-    # -1 = vehicle start, -2 = route end; neither is a transfer index.
-    chain = (-1,) + route + (-2,)
-    return {(vehicle, a, b) for a, b in zip(chain, chain[1:])}
+    chain = (ROUTE_START,) + route + (ROUTE_END,)
+    return {Arc(vehicle, a, b) for a, b in zip(chain, chain[1:])}
 
 
 def _changed_arcs(before, after, affected):
@@ -212,11 +250,11 @@ def _run(case, plan, router, *, seed, budget):
     # than Greedy: actual closures can change the final ranking.
     archive = {}
     memory = deque(maxlen=TABU_TENURE)
-    stats = {'evaluations': 0, 'iterations': 0, 'accepted_worse': 0,
+    stats = {'budget_spent': 0, 'iterations': 0, 'accepted_worse': 0,
              'tabu_rejections': 0, 'aspirations': 0,
              'initial_score': current_score, 'best_score': best_score}
 
-    while stats['evaluations'] < budget:
+    while stats['budget_spent'] < budget:
         moves = _moves(current)
         if not moves:
             break
@@ -224,9 +262,9 @@ def _run(case, plan, router, *, seed, budget):
         tabu = set().union(*memory) if memory else set()
         seen = set()
         chosen = None
-        checked = 0
+        sampled = 0
         for move in moves:
-            if checked >= NEIGHBORS_PER_STEP or stats['evaluations'] >= budget:
+            if sampled >= NEIGHBORS_PER_STEP or stats['budget_spent'] >= budget:
                 break
             candidate, affected = _apply(current, move)
             if candidate == current or candidate in seen:
@@ -234,8 +272,8 @@ def _run(case, plan, router, *, seed, budget):
             seen.add(candidate)
             # Count every evaluated distinct neighbor, including infeasible
             # and tabu-rejected ones. Initial estimate is not a neighbor.
-            checked += 1
-            stats['evaluations'] += 1
+            sampled += 1
+            stats['budget_spent'] += 1
             costs = list(current_costs)
             for vehicle in affected:
                 costs[vehicle] = problem.route_cost(vehicle, candidate[vehicle])

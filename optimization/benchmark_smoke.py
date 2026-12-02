@@ -1,35 +1,23 @@
-"""Standalone stop-plan comparison against the UNMODIFIED v2 evaluator.
+"""Reproducible optimization verification using the unchanged v2 evaluator.
 
-Test only: archived Greedy is converted to the team Plan contract; the
-router adapter uses benchmark.RoadGraph, and evaluate() chooses paths.
-This is NOT the team's explicit-edge benchmark or live replanning test.
+Default: archived Greedy and evaluator routing, stop-plan-only comparison.
+With --team-dir: actual allocation.py and routing.py, explicit edge_ids from
+an independent test replay. With --team-simulation: use Member 4's simulate
+instead (requires --team-dir and the actual simulation.py).
+Never mix rows from these different modes in one performance table.
 """
-
 import argparse
 import csv
 from dataclasses import dataclass
 import importlib.util
 import json
 from pathlib import Path
+import sys
 import time
-from collections import Counter
 
 import optimization as opt
-
-
-@dataclass(frozen=True)
-class Transfer:
-    id: str
-    from_station_id: str
-    to_station_id: str
-    count: int
-
-
-@dataclass(frozen=True)
-class RoutePath:
-    edge_ids: tuple
-    minutes: float
-    distance_km: float
+from test_support import Path as RoutePath, fingerprint, from_stops, signature, to_stops
+from benchmark_replay import replay
 
 
 class RouterAdapter:
@@ -45,109 +33,194 @@ def load_json(path):
     return json.loads(path.read_text(encoding='utf-8-sig'))
 
 
-def from_stops(case, solution):
-    """Convert consecutive archived pickup/drop pairs into test objects."""
-    plan = {truck['id']: [] for truck in case['trucks']}
-    for route in solution['routes']:
-        stops = route['stops']
-        if len(stops) % 2:
-            raise ValueError('Expected pairs of stops in archived Greedy')
-        for i in range(0, len(stops), 2):
-            a, b = stops[i:i+2]
-            assert a['pickup'] == b['drop'] > 0
-            assert not a.get('drop') and not b.get('pickup')
-            tid = route['truck_id']
-            plan[tid].append(Transfer(f'{tid}:{i//2}', a['station_id'], b['station_id'], a['pickup']))
-    return plan
+def load_module(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f'Cannot load {path}')
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
-def to_stops(plan):
-    routes = []
-    for tid, transfers in sorted(plan.items()):
-        stops = []
-        for t in transfers:
-            stops.extend([{'station_id': t.from_station_id, 'pickup': t.count},
-                          {'station_id': t.to_station_id, 'drop': t.count}])
-        routes.append({'truck_id': tid, 'stops': stops})
-    return {'routes': routes}
+@dataclass(frozen=True)
+class Context:
+    root: Path
+    evaluator: object
+    allocation: object = None
+    routing: object = None
+    simulation: object = None
+
+    @property
+    def mode(self):
+        if self.simulation:
+            return 'team_simulation_explicit_edges'
+        if self.allocation:
+            return 'team_modules_test_replay_explicit_edges'
+        return 'archived_stop_plan_only'
 
 
-def fingerprint(plan):
-    return Counter(t for transfers in plan.values() for t in transfers)
+def make_context(root, team_dir=None, team_simulation=False):
+    benchmark = load_module('benchmark_v2', root / 'benchmark.py')
+    if team_dir is None:
+        if team_simulation:
+            raise ValueError('--team-simulation requires --team-dir')
+        return Context(root, benchmark)
+    sys.path.insert(0, str(team_dir.resolve()))
+    routing = load_module('routing', team_dir / 'routing.py')
+    allocation = load_module('allocation', team_dir / 'allocation.py')
+    simulation = (load_module('simulation', team_dir / 'simulation.py')
+                  if team_simulation else None)
+    return Context(root, benchmark, allocation, routing, simulation)
 
 
-def key(metrics):
-    return metrics['distance_km'], metrics['makespan_minutes']
+def select_entries(context, all_cases, case_ids=None):
+    entries = load_json(context.root / 'manifest.json')['cases']
+    if case_ids:
+        selected = [e for e in entries if e['id'] in case_ids]
+        if {e['id'] for e in selected} != set(case_ids):
+            raise ValueError('Unknown case ID requested')
+        return selected
+    return entries if all_cases else [e for e in entries
+                                      if e['id'].startswith('edge_') or e['id'].endswith('_s11')]
 
 
-def run(root, output, seed, budget, all_cases=False):
-    spec = importlib.util.spec_from_file_location('benchmark_v2', root / 'benchmark.py')
-    benchmark = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(benchmark)
-    manifest = load_json(root / 'manifest.json')
-    entries = manifest['cases']
-    if not all_cases:
-        entries = [e for e in entries if e['id'].startswith('edge_') or e['id'].endswith('_s11')]
-    rows = []
-    for entry in entries:
-        cid = entry['id']
-        case = load_json(root / entry['file'])
-        greedy = load_json(root / 'results' / 'solutions' / (cid + '.greedy.json'))
-        plan = from_stops(case, greedy)
-        initial = {tid: list(route) for tid, route in plan.items()}
-        router = RouterAdapter(benchmark, case)
-        start = time.perf_counter()
-        candidates, stats = opt._run(case, plan, router, seed=seed, budget=budget)
-        search_seconds = time.perf_counter() - start
-        assert plan == initial
-        assert stats['evaluations'] <= budget and len(candidates) <= opt.MAX_CANDIDATES
-        assert len({tuple((tid, tuple(t.id for t in r)) for tid, r in sorted(p.items()))
-                    for p in candidates}) == len(candidates)
-        base = benchmark.evaluate(case, to_stops(plan))
-        assert base['complete'], f'Archived baseline incomplete: {cid}'
-        best, selected = base, 'greedy'
-        errors, incomplete, complete = 0, 0, 0
-        static_best = opt.estimate_plan(case, candidates[0], router) if candidates else stats['initial_score']
-        actual_first = None
-        for i, candidate in enumerate(candidates):
-            assert fingerprint(candidate) == fingerprint(initial)
-            assert all(t.count <= next(truck['capacity'] for truck in case['trucks'] if truck['id'] == tid)
-                       for tid, route in candidate.items() for t in route)
-            try:
-                metrics = benchmark.evaluate(case, to_stops(candidate))
-            except ValueError:
-                errors += 1
-                continue
-            if not metrics['complete']:
-                incomplete += 1
-                continue
-            complete += 1
+def initial_plan(context, case):
+    if context.allocation:
+        router = context.routing.make_router(case)
+        return context.allocation.build_greedy(case, router), router
+    greedy = load_json(context.root / 'results' / 'solutions' / (case['id'] + '.greedy.json'))
+    return from_stops(case, greedy), RouterAdapter(context.evaluator, case)
+
+
+def evaluate_plan(context, case, plan, router):
+    if context.allocation:
+        stop_plan = context.allocation.to_stops(plan)
+        simulator = context.simulation.simulate if context.simulation else replay
+        solution, log = simulator(case, stop_plan, router)
+        if any('edge_ids' not in stop for route in solution['routes'] for stop in route['stops']):
+            raise ValueError('Explicit edge_ids are required on every stop')
+    else:
+        solution, log = to_stops(plan), None
+    metrics = context.evaluator.evaluate(case, solution)
+    reroutes = len(log['reroutes']) if log is not None else metrics['reroute_count']
+    return metrics, reroutes
+
+
+def metric_key(metrics):
+    return opt.Cost(metrics['distance_km'], metrics['makespan_minutes'])
+
+
+def verify_candidates(case, plan, initial, candidates, stats, budget):
+    assert plan == initial, 'Input plan was mutated'
+    assert stats['budget_spent'] <= budget and len(candidates) <= opt.MAX_CANDIDATES
+    assert len(set(map(signature, candidates))) == len(candidates)
+    assert signature(initial) not in set(map(signature, candidates))
+    capacities = {t['id']: t['capacity'] for t in case['trucks']}
+    lists = [route for p in [plan, *candidates] for route in p.values()]
+    assert len({id(route) for route in lists}) == len(lists), 'Shared route lists'
+    for candidate in candidates:
+        assert fingerprint(candidate) == fingerprint(initial)
+        assert all(t.count <= capacities[tid] for tid, route in candidate.items() for t in route)
+
+
+@dataclass
+class Comparison:
+    baseline: object = None
+    baseline_reroutes: int = 0
+    best: object = None
+    best_reroutes: int = 0
+    selected: str = 'none'
+    complete: int = 0
+    incomplete: int = 0
+    rejected: int = 0
+    first_actual: object = None
+    baseline_error: str = ''
+    errors: str = ''
+
+
+def compare_plans(context, case, plan, candidates, router):
+    result = Comparison()
+    for i, candidate in enumerate([plan, *candidates]):
+        try:
+            metrics, reroutes = evaluate_plan(context, case, candidate, router)
+        except ValueError as exc:
             if i == 0:
-                actual_first = key(metrics)
-            if key(metrics) < key(best):
-                best, selected = metrics, str(i+1)
-        rows.append({'case': cid, 'difficulty': entry['difficulty'], 'period': case['period'],
-                     'seed': seed, 'budget': budget, 'neighbor_evaluations': stats['evaluations'],
-                     'iterations': stats['iterations'], 'accepted_worse': stats['accepted_worse'],
-                     'tabu_rejections': stats['tabu_rejections'], 'aspirations': stats['aspirations'],
-                     'search_seconds': round(search_seconds, 6), 'candidates': len(candidates),
-                     'complete_candidates': complete, 'incomplete_candidates': incomplete,
-                     'rejected_candidates': errors, 'greedy_complete': base['complete'],
-                     'selected_complete': best['complete'], 'selected': selected,
-                     'greedy_km': base['distance_km'], 'greedy_makespan': base['makespan_minutes'],
-                     'selected_km': best['distance_km'], 'selected_makespan': best['makespan_minutes'],
-                     'static_greedy_km': stats['initial_score'][0], 'static_greedy_makespan': stats['initial_score'][1],
-                     'static_first_candidate_km': static_best[0], 'static_first_candidate_makespan': static_best[1],
-                     'actual_first_candidate_km': actual_first[0] if actual_first else '',
-                     'actual_first_candidate_makespan': actual_first[1] if actual_first else '',
-                     'greedy_reroutes': base['reroute_count'], 'selected_reroutes': best['reroute_count']})
-        benchmark.RoadGraph.path.cache_clear()
+                result.baseline_error = str(exc)
+            else:
+                result.rejected += 1
+                result.errors += f'{i}: {exc}; '
+            continue
+        if i == 0:
+            result.baseline, result.baseline_reroutes = metrics, reroutes
+        else:
+            if i == 1:
+                result.first_actual = metric_key(metrics) if metrics['complete'] else None
+            if metrics['complete']:
+                result.complete += 1
+            else:
+                result.incomplete += 1
+        if metrics['complete'] and (result.best is None or metric_key(metrics) < metric_key(result.best)):
+            result.best, result.best_reroutes = metrics, reroutes
+            result.selected = 'greedy' if i == 0 else str(i)
+    return result
+
+
+def make_row(context, case, entry, seed, budget, stats, candidates, duration, static_first, comparison):
+    base, best = comparison.baseline, comparison.best
+    initial = stats['initial_score']
+    first = comparison.first_actual
+    return {'case': entry['id'], 'difficulty': entry['difficulty'], 'period': case['period'],
+            'mode': context.mode, 'seed': seed, 'budget': budget,
+            'neighbor_evaluations': stats['budget_spent'], 'iterations': stats['iterations'],
+            'accepted_worse': stats['accepted_worse'], 'tabu_rejections': stats['tabu_rejections'],
+            'aspirations': stats['aspirations'], 'search_seconds': round(duration, 6),
+            'candidates': len(candidates), 'complete_candidates': comparison.complete,
+            'incomplete_candidates': comparison.incomplete, 'rejected_candidates': comparison.rejected,
+            'greedy_complete': bool(base and base['complete']), 'selected_complete': bool(best),
+            'selected': comparison.selected, 'greedy_km': base['distance_km'] if base else '',
+            'greedy_makespan': base['makespan_minutes'] if base else '',
+            'selected_km': best['distance_km'] if best else '',
+            'selected_makespan': best['makespan_minutes'] if best else '',
+            'static_greedy_km': initial.distance_km, 'static_greedy_makespan': initial.minutes,
+            'static_first_candidate_km': static_first.distance_km if static_first else '',
+            'static_first_candidate_makespan': static_first.minutes if static_first else '',
+            'actual_first_candidate_km': first.distance_km if first else '',
+            'actual_first_candidate_makespan': first.minutes if first else '',
+            'greedy_reroutes': comparison.baseline_reroutes, 'selected_reroutes': comparison.best_reroutes,
+            'baseline_error': comparison.baseline_error, 'candidate_errors': comparison.errors}
+
+
+def run_case(context, entry, seed, budget):
+    case = load_json(context.root / entry['file'])
+    plan, router = initial_plan(context, case)
+    initial = {tid: list(route) for tid, route in plan.items()}
+    start = time.perf_counter()
+    candidates, stats = opt._run(case, plan, router, seed=seed, budget=budget)
+    duration = time.perf_counter() - start
+    verify_candidates(case, plan, initial, candidates, stats, budget)
+    static_first = opt.estimate_plan(case, candidates[0], router) if candidates else None
+    comparison = compare_plans(context, case, plan, candidates, router)
+    context.evaluator.RoadGraph.path.cache_clear()
+    return make_row(context, case, entry, seed, budget, stats, candidates,
+                    duration, static_first, comparison)
+
+
+def write_rows(output, rows):
     if not rows:
         raise ValueError('No benchmark entries selected')
-    with output.open('w', newline='', encoding='utf-8') as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+    with output.open('w', newline='', encoding='utf-8') as file:
+        writer = csv.DictWriter(file, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
+
+
+def run(root, output, seed, budget, all_cases=False, team_dir=None,
+        team_simulation=False, case_ids=None):
+    context = make_context(root, team_dir, team_simulation)
+    entries = select_entries(context, all_cases, case_ids)
+    rows = [run_case(context, entry, seed, budget) for entry in entries]
+    write_rows(output, rows)
     return rows
 
 
@@ -157,12 +230,16 @@ def main():
     parser.add_argument('--output', type=Path, default=Path('smoke_results.csv'))
     parser.add_argument('--seed', type=int, default=opt.DEFAULT_SEED)
     parser.add_argument('--budget', type=int, default=opt.DEFAULT_BUDGET)
-    parser.add_argument('--all', action='store_true', help='Run entire manifest (optional)')
+    parser.add_argument('--all', action='store_true')
+    parser.add_argument('--case', action='append', dest='case_ids', help='Repeat for specific case IDs')
+    parser.add_argument('--team-dir', type=Path, help='Directory containing actual allocation.py and routing.py')
+    parser.add_argument('--team-simulation', action='store_true', help='Use actual simulation.py, not test replay')
     args = parser.parse_args()
-    rows = run(args.benchmark_dir, args.output, args.seed, args.budget, args.all)
+    rows = run(args.benchmark_dir, args.output, args.seed, args.budget, args.all,
+               args.team_dir, args.team_simulation, args.case_ids)
     print(f'{len(rows)} cases; {sum(r["complete_candidates"] for r in rows)} complete candidates; '
           f'{sum(r["selected_complete"] for r in rows)} complete selected plans')
-    print('Output:', args.output)
+    print('Mode:', rows[0]['mode'], '\nOutput:', args.output)
 
 
 if __name__ == '__main__':

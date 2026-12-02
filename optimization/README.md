@@ -1,12 +1,14 @@
-# Iuliana Giliazutdinova — Optimization / Tabu Search
+# Member 2 — Optimization / Tabu Search
 
 Implemented from scratch according to `00_TEAM_PLAN.md` and `02_OPTIMIZATION.md`. Only the Python 3 standard library is used. The module does not depend on the previous CityFlow implementation, GA, external optimizers, custom allocation/routing/simulation functions, or benchmark.py.
 
-## Files to hand over to the integrator (Daniyar Fairushin)
+## Files to hand over to the integrator (Member 4)
 
 - `optimization.py` — the only new production module; place it alongside `allocation.py`, `routing.py`, and `simulation.py`.
-- `tests/test_optimization.py` — standalone unit tests of the interface.
-- `benchmark_smoke.py`, CSV files, and `TEST_REPORT.md` — a reproducible, separate verification using the original evaluator (stop-plan-only mode).
+- `tests/test_optimization.py` and `tests/test_benchmark_replay.py` — standalone unit tests.
+- `test_support.py` — shared test fixtures, transfer identity helpers and archived-plan conversion.
+- `benchmark_smoke.py`, `benchmark_replay.py`, and `TEST_REPORT.md` — separate reproducible verification with the unchanged evaluator; the replay adapter is test-only.
+- Generated CSV files and unit test logs are kept outside the repository to avoid committing bulky or stale artifacts.
 - `DEFENSE.md` — an explanation of the algorithm and an illustration for Member 5.
 
 ### Interface contract
@@ -82,18 +84,45 @@ At each step, the neighborhood consists of three move types: relocating a pair w
 | Route-cost cache | 8192 LRU entries per run |
 | Deadline tolerance | 1e-9 minutes (as in benchmark v2) |
 
-The budget counts all distinct neighbors evaluated within an iteration, including infeasible and tabu neighbors. Evaluating a state again in another iteration consumes the budget again; the initial evaluation of the Greedy plan is not counted as a neighbor evaluation. The search stops early if no moves are available or none of the examined neighbors is admissible. The seed ensures reproducibility when the router is deterministic. The path cache is local to each run, keyed by ordered node pairs, and also stores unreachable results; only affected routes are recalculated. Wall-clock time is not used as a stopping criterion, so the number of evaluations is reproducible.
+The local counter `sampled` counts neighbors examined in the current iteration; `budget_spent` counts neighbor evaluations over the entire search. The budget counts all distinct neighbors evaluated within an iteration, including infeasible and tabu neighbors. Evaluating a state again in another iteration consumes the budget again; the initial evaluation of the Greedy plan is not counted as a neighbor evaluation. The search stops early if no moves are available or none of the examined neighbors is admissible. The seed ensures reproducibility when the router is deterministic. The path cache is local to each run, keyed by ordered node pairs, and also stores unreachable results; only affected routes are recalculated. Wall-clock time is not used as a stopping criterion, so the number of evaluations is reproducible.
 
 ## Running the tests
 
+From the directory containing `optimization.py`:
+
 ```bash
-python -m unittest discover -s tests -v
-python benchmark_smoke.py /path/to/benchmarks_v2 --output smoke_results.csv
-python benchmark_smoke.py /path/to/benchmarks_v2 --all --output full_stop_plan_results.csv
+python -B -m unittest discover -s tests -v
 ```
 
-On Windows, `python benchmark_smoke.py benchmarks_v2 --output smoke_results.csv` can be used after extracting the archive alongside the test script. The path must point to the folder containing the original `benchmark.py` and `manifest.json`. The tests do not require third-party packages. The test adapter reads the archived Greedy plans and returns a Path object through the original RoadGraph. For every compared plan, the test script calls the same original `evaluate` function without `edge_ids`. The official evaluator independently constructs fast paths and handles closures. This mode measures stop-plan quality; **it is not the final team full-solution benchmark** and does not verify Member 3's or Member 4's own routing or replanning. The team's results must be recalculated after integration.
+The official benchmark directory must contain the original `benchmark.py` and `manifest.json`. The optional `--team-dir` directory must contain the actual team modules under their import names (`allocation.py`, `routing.py` and, for production simulation, `simulation.py`). If the team has nested folders, stage copies of the actual modules in a temporary directory, or adapt the imports to the team's layout. Do not copy the temporary test modules into the production package.
+
+**Actual Member 1 + Member 3 integration, with independent test replay:**
+
+```bash
+python -B benchmark_smoke.py /path/to/benchmarks_v2 --team-dir /path/to/team_modules --output smoke_results.csv
+python -B benchmark_smoke.py /path/to/benchmarks_v2 --team-dir /path/to/team_modules --all --output full_results.csv
+```
+
+This mode calls the actual `allocation.build_greedy`, `allocation.to_stops` and `routing.make_router` functions. The test-only replay constructs explicit edge paths, reveals closures at the current simulation time and recalculates affected remaining paths at node arrival. The original evaluator validates the result. The actual Member 4 simulator was not supplied; this does not certify it. See `TEST_REPORT.md` for measured results.
+
+**Final Member 4 integration (when available):**
+
+```bash
+python -B benchmark_smoke.py /path/to/benchmarks_v2 --team-dir /path/to/team_modules --team-simulation --case edge_closure_detour --case easy_daytime_s11 --output team_integration.csv
+```
+
+This uses the real `simulation.simulate(case, stop_plan, router)` instead of the test replay. Extend with `--all` after the control and ordinary cases pass. The original evaluator still checks every candidate with explicit `edge_ids`. The `mode` column distinguishes the test modes. If the simulator is absent, the flag fails rather than silently falling back.
+
+**Separate legacy stop-plan comparison (optional):**
+
+```bash
+python -B benchmark_smoke.py /path/to/benchmarks_v2 --output archived_stop_plan_results.csv
+```
+
+This mode uses the archived Greedy and the evaluator's router, and omits `edge_ids`. Do not mix its results with the explicit-edge comparison. All tests require only the standard library. `estimate_plan()` is an optional static-estimate helper for diagnostics and tests; the integrator only needs `improve()`.
+
+The supplied routing implementation reads coordinates as `x` and `y`, whereas v2 cases use `x_km` and `y_km`. For those cases the router uses its documented zero-heuristic fallback (equivalent to uniform-cost search for travel time). This preserves valid fastest paths but may reduce search efficiency. No changes were made to another member's code.
 
 ## Limitations
 
-The sources, destinations, and quantities of the original batches are fixed. The search does not split or merge batches, change the overall scooter allocation, combine loads from multiple batches at the same time, optimize the actual edge-level paths, or use future closures. Tabu Search is a heuristic and does not guarantee a global optimum. Static time estimates differ from actual times after closures; this is precisely why multiple candidates are returned and Greedy is retained. The initial tests used contract-compatible test doubles, as the actual team modules were not yet available. Authorship and the use of AI assistance should be reported according to the team's actual contributions.
+The sources, destinations, and quantities of the original batches are fixed. The search does not split or merge batches, change the overall scooter allocation, combine loads from multiple batches at the same time, optimize the actual edge-level paths, or use future closures. Tabu Search is a heuristic and does not guarantee a global optimum. Static time estimates differ from actual times after closures; this is precisely why multiple candidates are returned and Greedy is retained. The standalone unit tests use contract-compatible test doubles; the new explicit-edge tests use the supplied actual allocator and router, with a test-only replay in place of Member 4's unavailable simulator. Authorship and the use of AI assistance should be reported according to the team's actual contributions.

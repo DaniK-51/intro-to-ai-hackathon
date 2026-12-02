@@ -1,25 +1,10 @@
 """Independent contract tests; run python -m unittest discover -s tests -v."""
 
 from collections import Counter
-from dataclasses import dataclass
 import unittest
 
 import optimization as opt
-
-
-@dataclass(frozen=True)
-class Transfer:
-    id: str
-    from_station_id: str
-    to_station_id: str
-    count: int
-
-
-@dataclass(frozen=True)
-class Path:
-    edge_ids: tuple
-    minutes: float
-    distance_km: float
+from test_support import Transfer, Path, signature, fingerprint
 
 
 class LineRouter:
@@ -49,15 +34,6 @@ def fixture(*, starts=('0', '10'), capacities=(10, 10), deadline=100,
             'events': [{'at_minute': 1, 'edge_ids': ['ignored-in-static-search']}],
             'trucks': [{'id': f'v{i}', 'start_node_id': start, 'capacity': capacities[i],
                         'initial_load': 0} for i, start in enumerate(starts)]}
-
-
-def signature(plan):
-    return tuple((tid, tuple(t.id for t in route)) for tid, route in sorted(plan.items()))
-
-
-def all_transfers(plan):
-    return Counter((t.id, t.from_station_id, t.to_station_id, t.count)
-                   for route in plan.values() for t in route)
 
 
 class OptimizationTests(unittest.TestCase):
@@ -99,7 +75,7 @@ class OptimizationTests(unittest.TestCase):
         case = fixture(transfers=())
         result, stats = opt._run(case, {}, LineRouter(), seed=42, budget=100)
         self.assertEqual(result, [])
-        self.assertEqual(stats['evaluations'], 0)
+        self.assertEqual(stats['budget_spent'], 0)
 
     def test_capacity_filter(self):
         a = Transfer('a', 's0', 's1', 8)
@@ -119,7 +95,7 @@ class OptimizationTests(unittest.TestCase):
         plan = {'v0': [self.b, self.a]}
         router = LineRouter()
         result, stats = opt._run(self.case, plan, router, seed=42, budget=3)
-        self.assertEqual(stats['evaluations'], 3)
+        self.assertEqual(stats['budget_spent'], 3)
         self.assertTrue(all(v == 1 for v in router.calls.values()))
         self.assertEqual(opt.improve(self.case, plan, LineRouter(), seed=42, budget=0), [])
         with self.assertRaises(ValueError):
@@ -137,7 +113,7 @@ class OptimizationTests(unittest.TestCase):
         self.assertNotIn(before, list(map(signature, candidates)))
         scores = []
         for candidate in candidates:
-            self.assertEqual(all_transfers(candidate), all_transfers(plan))
+            self.assertEqual(fingerprint(candidate), fingerprint(plan))
             scores.append(opt.estimate_plan(self.case, candidate, LineRouter()))
             self.assertIsNot(candidate['v0'], plan['v0'])
         self.assertEqual(scores, sorted(scores))
@@ -156,16 +132,16 @@ class OptimizationTests(unittest.TestCase):
 
     def test_reverse_move_and_aspiration(self):
         state = ((0, 1), ())
-        neighbor, affected = opt._apply(state, ('relocate', 0, 0, 1, 0))
+        neighbor, affected = opt._apply(state, opt.Move(opt.MoveKind.RELOCATE, 0, 0, 1, 0))
         removed, added = opt._changed_arcs(state, neighbor, affected)
         inverse_removed, inverse_added = opt._changed_arcs(neighbor, state, affected)
         self.assertEqual(inverse_added, removed)
         self.assertEqual(inverse_removed, added)
-        self.assertFalse(opt._admissible(inverse_added, removed, (10, 1), (10, 1)))
-        self.assertTrue(opt._admissible(inverse_added, removed, (9, 100), (10, 1)))
+        self.assertFalse(opt._admissible(inverse_added, removed, opt.Cost(10, 1), opt.Cost(10, 1)))
+        self.assertTrue(opt._admissible(inverse_added, removed, opt.Cost(9, 100), opt.Cost(10, 1)))
 
     def test_makespan_tie_break(self):
-        self.assertLess(opt._score(((5, 5), (5, 5))), opt._score(((10, 10), (0, 0))))
+        self.assertLess(opt._score((opt.Cost(5, 5), opt.Cost(5, 5))), opt._score((opt.Cost(10, 10), opt.Cost(0, 0))))
 
 
 if __name__ == '__main__':
