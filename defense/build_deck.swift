@@ -161,8 +161,9 @@ slide(8, "Contributions and source", "Team responsibilities") {
         text(role.0, 54, y, 132, 20, .bold, green)
         text(role.1, 191, y, 716, 19, .regular)
     }
-    text("Shared materials used: v2 benchmark and visualizer supplied for the hackathon.", 54, 365, 852, 17, .medium, muted)
-    link("Source code · " + (sourceURL ?? github), sourceURL ?? github, 415)
+    text("Visualization by team SOS", 54, 365, 852, 17, .medium, muted)
+    text("Benchmarks by team Всеmogущие", 54, 390, 852, 17, .medium, muted)
+    link("Source code · " + (sourceURL ?? github), sourceURL ?? github, 435)
 }
 
 pdf.closePDF()
