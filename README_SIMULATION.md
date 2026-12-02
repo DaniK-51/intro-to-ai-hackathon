@@ -12,7 +12,7 @@ JSON for the official evaluator and the visualizer.
 | `solve.py` | CLI: build plans (greedy / tabu), replay, verify with `evaluate`, pick the winner |
 | `benchmark_loader.py` | Shared in-process loader for the official `benchmarks_v2/benchmark.py` |
 | `statuses.py` | Shared outcome vocabulary: `Status` (`ok` / `error` / `incomplete`) |
-| `routing_stub.py` | Temporary `make_router(case)` (fastest-path Dijkstra). Used only until `routing.py` lands; `solve.py` prefers `routing.py` automatically |
+| `routing_stub.py` | Reference `make_router(case)` for the replay tests (fastest-path Dijkstra, identical to the evaluator's RoadGraph); also the fallback when `routing.py` is absent |
 | `tests/test_simulation.py`, `tests/test_solve.py` | Run with `python3 -m unittest discover -s tests -t .` |
 
 Contracts come from `distribution/00_TEAM_PLAN.md`. The replay
@@ -161,11 +161,12 @@ built around them widen the gap; on `easy_morning_s11` the static-best
 candidate even becomes the actual-worst. Replaying candidates before
 selection is required, as `improve()`'s docstring says.
 
-For member 3: `solve.py` imports `routing` and falls back to
-`routing_stub` only when the module is absent; drop the stub once
-`routing.py` lands (its `Path(edge_ids, minutes, distance_km)` and
-`path(from, to, closed_edges=frozenset())` contract is what both
-`simulation.py` and the planners call).
+For member 3: `routing.py` is merged and `solve.py` uses it; the stub
+stays as the reference router of the replay tests and as a fallback
+when `routing.py` is absent. The `Path(edge_ids, minutes,
+distance_km)` and `path(from, to, closed_edges=frozenset())` contract
+is what both `simulation.py` and the planners call, and the A* matched
+the stub's paths on every sampled case.
 
 ## Known limits
 
@@ -175,6 +176,6 @@ For member 3: `solve.py` imports `routing` and falls back to
   partial solution with `unserved_stops` on the output side.
 - `closed_edge_ids` uses the evaluator's intersection rule, while the
   guide's illustrative example lists the whole closure event.
-- With the router stub (no A* yet) path choice equals the evaluator's
-  fastest path; a different tie-break in `routing.py` can shift
-  kilometres slightly on graphs with equal-cost paths.
+- The replay tests pin the evaluator's path choice via the stub;
+  `routing.py`'s A* (same minutes-then-kilometres rule) matched it on
+  all sampled cases, but equal-cost ties could still differ elsewhere.

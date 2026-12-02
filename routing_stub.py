@@ -1,16 +1,18 @@
-"""Temporary router stub: fastest paths on the case road graph.
+"""Reference router: fastest paths on the case road graph.
 
-Stands in for routing.py (team member 3) until it lands. Implements the
-team contract: make_router(case) returns an object whose
+Implements the team contract: make_router(case) returns an object whose
 path(from_node, to_node, closed_edges=frozenset()) returns
 Path(edge_ids, minutes, distance_km), or None when unreachable. A path
 between identical nodes is empty with zero costs.
 
 The search mirrors the official evaluator's RoadGraph so control runs
 line up with benchmark.py: fastest path by travel_minutes[period], ties
-broken by total distance. Known limits: plain Dijkstra without an A*
-heuristic, and the cache is per-router-instance (the graph and period
-are fixed per case by contract).
+broken by total distance. The replay tests use this router because its
+search is identical to the official evaluator's RoadGraph, which pins
+the expected metrics; solve.py prefers routing.py and falls back to
+this module only when routing.py is absent. Known limits: plain
+Dijkstra without an A* heuristic, and the cache is per-router-instance
+(the graph and period are fixed per case by contract).
 """
 from collections import defaultdict, namedtuple
 from heapq import heappop, heappush
