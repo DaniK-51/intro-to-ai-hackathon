@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Симуляция, перепланирование и решатель — часть участника 4</title>
+<style>
+  :root {
+    --ink: #0f172a; --muted: #64748b; --line: #e2e8f0; --bg: #f8fafc;
+    --card: #ffffff; --accent: #2563eb; --green: #16a34a; --red: #dc2626;
+    --amber: #d97706; --code-bg: #0f172a; --code-ink: #e2e8f0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.65 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    color: #fff; padding: 40px 24px 32px;
+  }
+  header .wrap, main { max-width: 1020px; margin: 0 auto; }
+  header h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.25; }
+  header p { margin: 4px 0; color: #cbd5e1; }
+  header .meta { margin-top: 14px; font-size: 14px; }
+  header .meta span {
+    display: inline-block; background: rgba(255,255,255,.12);
+    border: 1px solid rgba(255,255,255,.25); border-radius: 999px;
+    padding: 2px 12px; margin: 3px 6px 0 0;
+  }
+  nav {
+    position: sticky; top: 0; z-index: 5; background: #fff;
+    border-bottom: 1px solid var(--line); padding: 10px 24px;
+    overflow-x: auto; white-space: nowrap;
+  }
+  nav a {
+    color: var(--muted); text-decoration: none; font-size: 14px;
+    margin-right: 18px; padding-bottom: 2px;
+  }
+  nav a:hover { color: var(--accent); border-bottom: 2px solid var(--accent); }
+  main { padding: 24px; }
+  section { margin: 0 0 40px; }
+  h2 {
+    font-size: 22px; margin: 0 0 14px; padding-bottom: 8px;
+    border-bottom: 2px solid var(--line);
+  }
+  h3 { font-size: 17px; margin: 22px 0 8px; }
+  p { margin: 8px 0; }
+  code {
+    background: #eef2f7; border: 1px solid var(--line); border-radius: 5px;
+    padding: 1px 6px; font: 13px/1.5 ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  pre {
+    background: var(--code-bg); color: var(--code-ink); border-radius: 10px;
+    padding: 16px 18px; overflow-x: auto;
+    font: 13px/1.6 ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  pre code { background: none; border: none; padding: 0; color: inherit; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px; margin: 12px 0;
+    box-shadow: 0 1px 2px rgba(15,23,42,.05);
+  }
+  .flow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  .chip {
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+    border-radius: 8px; padding: 6px 12px; font-size: 14px; font-weight: 600;
+  }
+  .chip.ok { background: #ecfdf5; border-color: #a7f3d0; color: #065f46; }
+  .arr { color: var(--muted); font-size: 18px; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; }
+  th { background: #0f172a; color: #fff; font-weight: 600; }
+  tr:nth-child(even) td { background: #f1f5f9; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .badge {
+    display: inline-block; border-radius: 999px; padding: 1px 12px;
+    font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
+  }
+  .badge.ok { background: #dcfce7; color: #166534; }
+  .badge.error { background: #fee2e2; color: #991b1b; }
+  .badge.incomplete { background: #fef3c7; color: #92400e; }
+  .note {
+    border-left: 4px solid var(--accent); background: #eff6ff;
+    border-radius: 0 10px 10px 0; padding: 12px 16px; margin: 12px 0; font-size: 15px;
+  }
+  .warn { border-left-color: var(--amber); background: #fffbeb; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .two { grid-template-columns: 1fr; } }
+  figure { margin: 16px 0; text-align: center; }
+  figcaption { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
+  .timeline {
+    display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 10px 0 2px;
+  }
+  .timeline span {
+    background: #0f172a; color: #e2e8f0; border-radius: 999px;
+    padding: 4px 14px; font-size: 13px; font-variant-numeric: tabular-nums;
+  }
+  .timeline span.hot { background: var(--red); }
+  .timeline span.act { background: var(--green); }
+  footer {
+    border-top: 1px solid var(--line); color: var(--muted);
+    padding: 20px 24px 36px; font-size: 14px; text-align: center;
+  }
+  footer a { color: var(--accent); text-decoration: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>Симуляция, перепланирование и решатель</h1>
+    <p>Гайд по части участника 4: как план остановок превращается в проверенное решение с явными путями и как фургоны обходят перекрытия на ходу.</p>
+    <p>Smart Rebalancing and Routing of Shared Scooters · Greedy + Tabu Search + A*</p>
+    <div class="meta">
+      <span>ветка feat/simulation</span>
+      <span>PR #9</span>
+      <span>python3 · без внешних зависимостей</span>
+      <span>официальный оценщик benchmarks_v2</span>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <a href="#overview">Обзор</a>
+  <a href="#modules">Модули</a>
+  <a href="#semantics">Семантика</a>
+  <a href="#maneuvers">Манёвры</a>
+  <a href="#solver">solve.py</a>
+  <a href="#formats">Форматы</a>
+  <a href="#statuses">Статусы</a>
+  <a href="#demo">Демо</a>
+  <a href="#results">Результаты</a>
+  <a href="#limits">Ограничения</a>
+  <a href="#start">Быстрый старт</a>
+</nav>
+
+<main>
+
+<section id="overview">
+  <h2>1. Обзор: что делает наша часть</h2>
+  <p>Команда планирует <b>перевозки</b> (откуда, куда, сколько) и <b>порядок</b> остановок. Наша часть проигрывает этот план на дорожном графе параллельно для всех фургонов, строит фактические пути с <code>edge_ids</code>, реагирует на перекрытия дорог во время движения и выдаёт файлы, которые официальный оценщик принимает как <code>complete: true</code>.</p>
+  <div class="flow">
+    <span class="chip">case JSON</span><span class="arr">→</span>
+    <span class="chip">allocation.build_greedy</span><span class="arr">→</span>
+    <span class="chip">optimization.improve (tabu)</span><span class="arr">→</span>
+    <span class="chip">simulation.simulate</span><span class="arr">→</span>
+    <span class="chip">official evaluate()</span><span class="arr">→</span>
+    <span class="chip ok">solution + reroute log</span>
+  </div>
+  <div class="note">Ключевое правило отбора кандидатов: принимаются только полные решения, лучший выбирается лексикографически по <code>(distance_km, makespan_minutes)</code> — меньше километров, при равенстве меньше минут.</div>
+</section>
+
+<section id="modules">
+  <h2>2. Модули</h2>
+  <table>
+    <tr><th>Файл</th><th>Роль</th></tr>
+    <tr><td><code>simulation.py</code></td><td>Движок проигрывания: <code>simulate(case, stop_plan, router) → (solution, reroute_log)</code>. Параллельные фургоны, события, перепланирование, проверки.</td></tr>
+    <tr><td><code>solve.py</code></td><td>CLI решателя: строит планы (greedy / tabu), проигрывает, проверяет официальным <code>evaluate()</code>, выбирает лучший, пишет пару файлов.</td></tr>
+    <tr><td><code>statuses.py</code></td><td>Общий словарь исходов: <code>Status</code> — <code>ok</code> / <code>error</code> / <code>incomplete</code>.</td></tr>
+    <tr><td><code>benchmark_loader.py</code></td><td>Загрузка официального оценщика <code>benchmarks_v2/benchmark.py</code> в процесс.</td></tr>
+    <tr><td><code>routing.py</code></td><td>A* участника 3 (используется решателем); <code>routing_stub.py</code> — эталонный Dijkstra для тестов и запасной вариант.</td></tr>
+    <tr><td><code>tests/</code></td><td>19 тестов: 9 эталонных фикстур через официальный <code>evaluate()</code>, три манёвра перекрытий, режимы отказов, CLI.</td></tr>
+    <tr><td><code>demo/</code></td><td>Контрольный прогон для защиты: решение, reroute-лог, метрики, транскрипт консоли.</td></tr>
+    <tr><td><code>README_SIMULATION.md</code></td><td>Краткая передача участнику 5 (CLI, статусы, схемы, команды).</td></tr>
+  </table>
+</section>
+
+<section id="semantics">
+  <h2>3. Семантика симуляции</h2>
+  <p>Правила 1-в-1 повторяют официальный <code>benchmark.py evaluate()</code> — поэтому решение, построенное симулятором, оценщик всегда принимает.</p>
+  <div class="two">
+    <div class="card"><b>1. Параллельный запуск.</b> Все фургоны стартуют с минуты 0. События обрабатываются в порядке <code>(время, truck_id)</code> — при равенстве минут раньше обрабатывается фургон с меньшим ID, как в оценщике.</div>
+    <div class="card"><b>2. События по часам.</b> Запись <code>events</code> доставляется в момент <code>at_minute</code>. Перед въездом на ребро действуют все закрытия с <code>at_minute ≤ въезд + 1e-9</code> — тот же допуск, что у оценщика.</div>
+    <div class="card"><b>3. Начатый проезд завершается.</b> Если фургон уже въехал на ребро, закрытие его не останавливает: он доезжает до конца ребра и только потом перестраивается.</div>
+    <div class="card"><b>4. Пересчёт остатка.</b> Если закрытие попало в непройденную часть пути, остаток ноги пересчитывается от достигнутого узла до той же станции. Пройденный префикс сохраняется в решении.</div>
+    <div class="card"><b>5. Станция: разгрузка → погрузка.</b> Проверяются запас станции, загрузка фургона (вместимость 10) и дедлайн. Заборы ограничены начальным избытком, доставки покрывают дефицит.</div>
+    <div class="card"><b>6. Явные пути.</b> Каждая остановка решения несёт <code>edge_ids</code> — реально проеханные дороги участка, включая путь от старта до первой остановки; на нулевом участке — <code>[]</code>.</div>
+  </div>
+</section>
+
+<section id="maneuvers">
+  <h2>4. Три манёвра при перекрытии</h2>
+  <p>Контрольные кейсы из <code>benchmarks_v2/cases/edge_closure_*.json</code> закрывают три ситуации. Синим — путь фургона, красным пунктиром — перекрытая дорога.</p>
+
+  <figure class="card">
+    <svg viewBox="0 0 520 230" width="100%" style="max-width:560px" role="img" aria-label="Объезд перекрытой дороги">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"></path>
+        </marker>
+      </defs>
+      <line x1="82" y1="70" x2="198" y2="70" stroke="#2563eb" stroke-width="5"></line>
+      <path d="M220,92 L220,148" stroke="#94a3b8" stroke-width="3"></path>
+      <line x1="242" y1="170" x2="358" y2="170" stroke="#94a3b8" stroke-width="3"></line>
+      <line x1="380" y1="148" x2="380" y2="92" stroke="#94a3b8" stroke-width="3"></line>
+      <line x1="242" y1="70" x2="370" y2="70" stroke="#dc2626" stroke-width="5" stroke-dasharray="9 7"></line>
+      <path d="M200,78 L212,162 L372,170" fill="none" stroke="#2563eb" stroke-width="5" marker-end="url(#arr)"></path>
+      <text x="305" y="55" fill="#dc2626" font-size="14" font-weight="bold">X_D закрыт (t=1)</text>
+      <text x="228" y="130" fill="#2563eb" font-size="13" font-weight="bold">объезд X_C, C_D</text>
+      <g font-size="15" font-weight="bold" fill="#0f172a">
+        <circle cx="60" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="60" y="76" text-anchor="middle">A</text>
+        <circle cx="220" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="220" y="76" text-anchor="middle">X</text>
+        <circle cx="380" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="380" y="76" text-anchor="middle">D</text>
+        <circle cx="220" cy="170" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="220" y="176" text-anchor="middle">C</text>
+      </g>
+    </svg>
+    <div class="timeline">
+      <span>t=0 выезд из A</span><span class="hot">t=1 событие: X_D, D_X</span>
+      <span class="act">t=2 пересчёт в X</span><span>t=8 прибытие в D</span>
+    </div>
+    <figcaption><b>edge_closure_detour</b> — событие приходит, пока фургон едет по A_X. Непройденный остаток <code>[X_D]</code> закрыт — в узле X строится объезд <code>[X_C, C_D]</code>, префикс <code>A_X</code> сохраняется. Итог: 8 мин / 4.9 км, 1 пересчёт.</figcaption>
+  </figure>
+
+  <figure class="card">
+    <svg viewBox="0 0 520 230" width="100%" style="max-width:560px" role="img" aria-label="Закрытие в минуту въезда">
+      <defs>
+        <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"></path>
+        </marker>
+      </defs>
+      <line x1="82" y1="70" x2="198" y2="70" stroke="#2563eb" stroke-width="5"></line>
+      <path d="M220,92 L220,148" stroke="#94a3b8" stroke-width="3"></path>
+      <line x1="242" y1="170" x2="358" y2="170" stroke="#94a3b8" stroke-width="3"></line>
+      <line x1="380" y1="148" x2="380" y2="92" stroke="#94a3b8" stroke-width="3"></line>
+      <line x1="242" y1="70" x2="370" y2="70" stroke="#dc2626" stroke-width="5" stroke-dasharray="9 7"></line>
+      <path d="M200,78 L212,162 L372,170" fill="none" stroke="#2563eb" stroke-width="5" marker-end="url(#arr2)"></path>
+      <text x="305" y="55" fill="#dc2626" font-size="14" font-weight="bold">X_D закрыт (t=2 = въезд!)</text>
+      <text x="228" y="130" fill="#2563eb" font-size="13" font-weight="bold">объезд X_C, C_D</text>
+      <g font-size="15" font-weight="bold" fill="#0f172a">
+        <circle cx="60" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="60" y="76" text-anchor="middle">A</text>
+        <circle cx="220" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="220" y="76" text-anchor="middle">X</text>
+        <circle cx="380" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="380" y="76" text-anchor="middle">D</text>
+        <circle cx="220" cy="170" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="220" y="176" text-anchor="middle">C</text>
+      </g>
+    </svg>
+    <div class="timeline">
+      <span>t=0 выезд из A</span><span class="hot">t=2 закрытие в минуту въезда</span>
+      <span class="act">t=2 пересчёт в X</span><span>t=8 прибытие в D</span>
+    </div>
+    <figcaption><b>edge_closure_at_junction</b> — закрытие действует с <code>at_minute ≤ въезд + 1e-9</code>, поэтому въезд на X_D в минуту 2 уже запрещён: фургон сразу уходит на объезд. Итог: 8 мин / 3.4 км, 1 пересчёт.</figcaption>
+  </figure>
+
+  <figure class="card">
+    <svg viewBox="0 0 520 210" width="100%" style="max-width:560px" role="img" aria-label="Завершение начатого проезда">
+      <defs>
+        <marker id="arr3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#2563eb"></path>
+        </marker>
+      </defs>
+      <line x1="82" y1="70" x2="198" y2="70" stroke="#2563eb" stroke-width="5"></line>
+      <line x1="242" y1="70" x2="370" y2="70" stroke="#2563eb" stroke-width="5"></line>
+      <line x1="380" y1="70" x2="388" y2="70" stroke="#2563eb" stroke-width="5" marker-end="url(#arr3)"></line>
+      <text x="255" y="52" fill="#d97706" font-size="14" font-weight="bold">t=3 закрытие на середине X_D</text>
+      <text x="250" y="92" fill="#2563eb" font-size="13" font-weight="bold">проезд завершается</text>
+      <g font-size="15" font-weight="bold" fill="#0f172a">
+        <circle cx="60" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="60" y="76" text-anchor="middle">A</text>
+        <circle cx="220" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="220" y="76" text-anchor="middle">X</text>
+        <circle cx="380" cy="70" r="22" fill="#fff" stroke="#0f172a" stroke-width="3"></circle><text x="380" y="76" text-anchor="middle">D</text>
+      </g>
+    </svg>
+    <div class="timeline">
+      <span>t=2 въезд на X_D</span><span class="hot">t=3 закрытие X_D, D_X</span>
+      <span class="act">t=4 прибытие в D</span><span>пересчёт не нужен</span>
+    </div>
+    <figcaption><b>edge_closure_during_traversal</b> — фургон уже въехал на ребро, поэтому завершает проезд; закрытие не задело непройденный остаток (его нет). Итог: 4 мин / 2.0 км, 0 пересчётов.</figcaption>
+  </figure>
+</section>
+
+<section id="solver">
+  <h2>5. Решатель solve.py</h2>
+  <pre><code>python3 solve.py benchmarks_v2/cases/easy_morning_s11.json \
+    --method tabu --seed 42 --output /tmp/introai-solution.json
+
+# проверка официальным оценщиком
+python3 benchmarks_v2/benchmark.py evaluate \
+    benchmarks_v2/cases/easy_morning_s11.json /tmp/introai-solution.json \
+    --output /tmp/introai-metrics.json</code></pre>
+  <h3>Что происходит внутри</h3>
+  <pre><code>solve(case, method)
+  ├─ greedy:  allocation.build_greedy → исходный план
+  ├─ tabu:    исходный план + до 5 кандидатов optimization.improve
+  ├─ для каждого кандидата:
+  │    to_stops(plan) → simulate() → решение с edge_ids
+  │    официальный evaluate() — принимается только complete: true
+  └─ выбор: min по (distance_km, makespan_minutes)
+       → решение + &lt;solution&gt;.reroutes.json, статус ok
+       → ни одного полного: диагностический статус, exit code 1</code></pre>
+  <p>Флаги: <code>--method greedy|tabu</code>, <code>--seed</code> (по умолчанию 42), <code>--verbose</code> (печать событий и пересчётов в консоль). Бюджет поиска Tabu Search фиксирован: 2000 оценок соседей.</p>
+  <div class="note warn">Имя журнала — буквально <code>&lt;solution&gt;.reroutes.json</code>: для <code>/tmp/introai-solution.json</code> это <code>/tmp/introai-solution.json.reroutes.json</code>. Так записано в <code>04_SIMULATION.md</code> и в гайде визуализатора.</div>
+</section>
+
+<section id="formats">
+  <h2>6. Форматы выходных файлов</h2>
+  <h3>Solution JSON (строгий: только разрешённые поля)</h3>
+  <pre><code>{
+  "routes": [
+    {
+      "truck_id": "v0",
+      "stops": [
+        { "station_id": "a", "pickup": 6, "edge_ids": [] },
+        { "station_id": "d", "drop": 6, "edge_ids": ["A_X", "X_C", "C_D"] }
+      ]
+    }
+  ]
+}</code></pre>
+  <ul>
+    <li>В корне только <code>routes</code>; маршрут — ровно <code>truck_id</code> и <code>stops</code>.</li>
+    <li>Остановка: <code>station_id</code>, <code>pickup</code> и/или <code>drop</code> (нулевые не указываются) и <code>edge_ids</code> каждого участка.</li>
+    <li><code>edge_ids: []</code> — фургон уже стоит у нужной станции (нулевой участок).</li>
+    <li>При совмещении операций на одной станции: сначала разгрузка, потом погрузка.</li>
+    <li>Поле <code>edge_ids</code> обязательно для нас: оценщик принимает и без него, но полный режим — наш критерий.</li>
+  </ul>
+  <h3>Reroute log JSON (для визуализатора, ⟳-маркеры)</h3>
+  <pre><code>{
+  "reroutes": [
+    {
+      "at_minute": 2.0,
+      "truck_id": "v0",
+      "node_id": "X",
+      "station_id": "d",
+      "closed_edge_ids": ["X_D"],
+      "old_edge_ids": ["X_D"],
+      "new_edge_ids": ["X_C", "C_D"]
+    }
+  ]
+}</code></pre>
+  <table>
+    <tr><th>Поле</th><th>Смысл</th></tr>
+    <tr><td><code>at_minute</code></td><td>момент пересчёта у узла (не момент события!)</td></tr>
+    <tr><td><code>truck_id</code>, <code>node_id</code>, <code>station_id</code></td><td>кто, где пересчитал и куда ехал</td></tr>
+    <tr><td><code>closed_edge_ids</code></td><td>закрытые рёбра внутри старого остатка — те, что привели к пересчёту</td></tr>
+    <tr><td><code>old_edge_ids</code></td><td>непройденный остаток пути до пересчёта (без префикса)</td></tr>
+    <tr><td><code>new_edge_ids</code></td><td>новый остаток пути после пересчёта</td></tr>
+  </table>
+  <p>Оценщик для явных путей не считает пересчёты — количество берём из этого журнала. Время получения самого события видно в консоли <code>--verbose</code>: событие могло прийти в минуту 1, а новый путь построен в минуту 2 по прибытии в X.</p>
+</section>
+
+<section id="statuses">
+  <h2>7. Статусы: как отличить «неполный» от «ошибки»</h2>
+  <div class="two">
+    <div class="card">
+      <p><span class="badge ok">ok</span> — решение полное, записано в файлы, exit code 0.</p>
+      <pre><code>{ "status": "ok", "chosen": "tabu#3",
+  "distance_km": 17.61,
+  "makespan_minutes": 40.13,
+  "reroute_count": 1 }</code></pre>
+    </div>
+    <div class="card">
+      <p><span class="badge error">error</span> — план невалиден: неизвестные ID, отрицательные количества, нарушение запаса/вместимости, официальный оценщик отклонил проигрывание.</p>
+      <p><span class="badge incomplete">incomplete</span> — план легален, но не завершается при событиях: нет объезда после закрытия, просрочен дедлайн, оценщик видит непокрытый дефицит.</p>
+    </div>
+  </div>
+  <pre><code>{
+  "status": "incomplete",
+  "candidates": [
+    { "name": "greedy", "status": "incomplete",
+      "truck_id": "v0", "at_minute": 2.0,
+      "reason": "no detour from X to d after closing ['X_D']" }
+  ]
+}</code></pre>
+  <p>Общий статус: <code>error</code>, если все кандидаты отвалились как ошибочные; <code>incomplete</code>, если хотя бы один проигрывался, но ни один не полон. Файлы при неуспехе не пишутся, exit code 1.</p>
+</section>
+
+<section id="demo">
+  <h2>8. Контрольный демо-прогон (для защиты)</h2>
+  <pre><code>python3 solve.py benchmarks_v2/cases/edge_closure_detour.json \
+    --method greedy --output demo/edge_closure_detour.solution.json --verbose</code></pre>
+  <pre><code>[t=1] event received: closed edges D_X, X_D
+[t=2] v0 at X toward d: event received at t=1, reroute [X_D] -> [X_C, C_D]
+{ "status": "ok", "case_id": "edge_closure_detour", "chosen": "greedy",
+  "complete": true, "distance_km": 4.9, "makespan_minutes": 8.0,
+  "unmet_target": 0, "reroute_count": 1, ... }</code></pre>
+  <p>Что показывать: событие приходит <b>после</b> старта (минута 1, фургон уже в пути), в минуту 2 узла X виден пересчёт, исходный префикс <code>A_X</code> сохранён, объезд <code>X_C, C_D</code> реально проехан, станция d получила 6 самокатов к минуте 8.</p>
+  <p>Файлы для визуализатора и оценщика лежат в <code>demo/</code>:</p>
+  <ul>
+    <li><code>edge_closure_detour.solution.json</code> — решение с явными путями;</li>
+    <li><code>edge_closure_detour.solution.json.reroutes.json</code> — журнал пересчётов (для ⟳);</li>
+    <li><code>edge_closure_detour.metrics.json</code> — результат официального <code>evaluate()</code>: маршрутные листы (<code>visits</code>, <code>traversals</code>) и метрики;</li>
+    <li><code>edge_closure_detour.console.txt</code> — транскрипт консоли.</li>
+  </ul>
+  <p>Ожидаемые метрики: <code>complete: true</code>, 8.0 минуты, 4.9 км — совпадают с эталоном архива.</p>
+</section>
+
+<section id="results">
+  <h2>9. Результаты проверки</h2>
+  <h3>Контрольные кейсы (наш полный конвейер)</h3>
+  <table>
+    <tr><th>Кейс</th><th>Манёвр / сценарий</th><th class="num">Минуты</th><th class="num">Км</th><th class="num">Пересчёты</th></tr>
+    <tr><td>edge_closure_detour</td><td>объезд закрытой дороги</td><td class="num">8.00</td><td class="num">4.90</td><td class="num">1</td></tr>
+    <tr><td>edge_closure_at_junction</td><td>закрытие в минуту въезда</td><td class="num">8.00</td><td class="num">3.40</td><td class="num">1</td></tr>
+    <tr><td>edge_closure_during_traversal</td><td>завершение начатого проезда</td><td class="num">4.00</td><td class="num">2.00</td><td class="num">0</td></tr>
+    <tr><td>edge_parallel_vans</td><td>параллельная работа фургонов</td><td class="num">4.00</td><td class="num">3.50</td><td class="num">0</td></tr>
+    <tr><td>edge_capacity_multiple_trips</td><td>несколько рейсов</td><td class="num">12.00</td><td class="num">6.00</td><td class="num">0</td></tr>
+    <tr><td>edge_single_transfer</td><td>одна перевозка</td><td class="num">4.00</td><td class="num">2.00</td><td class="num">0</td></tr>
+    <tr><td>edge_balanced</td><td>пустой план (вход сбалансирован)</td><td class="num">0.00</td><td class="num">0.00</td><td class="num">0</td></tr>
+    <tr><td>edge_traffic_changes_path</td><td>трафик меняет быстрый путь</td><td class="num">8.00</td><td class="num">3.40</td><td class="num">0</td></tr>
+    <tr><td>edge_submitted_detour</td><td>объезд пересчитывается решателем</td><td class="num">8.00</td><td class="num">3.40</td><td class="num">1</td></tr>
+  </table>
+  <p>Все 9 эталонных фикстур дают ожидаемые метрики через официальный <code>evaluate()</code>; свип 9 × 2 (greedy/tabu) — 18/18 <code>complete</code>.</p>
+  <h3>Обычные кейсы: Greedy против Tabu Search</h3>
+  <table>
+    <tr><th>Кейс</th><th class="num">Greedy, км</th><th class="num">Greedy, мин</th><th class="num">Tabu, км</th><th class="num">Tabu, мин</th><th>Выбран</th></tr>
+    <tr><td>easy_morning_s11</td><td class="num">22.25</td><td class="num">35.23</td><td class="num">17.61</td><td class="num">40.13</td><td>tabu#3 (−21% км)</td></tr>
+    <tr><td>medium_daytime_s22</td><td class="num">69.09</td><td class="num">55.03</td><td class="num">51.10</td><td class="num">66.31</td><td>tabu#1 (−26% км)</td></tr>
+    <tr><td>hard_evening_s33</td><td class="num">177.99</td><td class="num">121.54</td><td class="num">155.17</td><td class="num">129.96</td><td>tabu#1 (−13% км)</td></tr>
+  </table>
+  <p>Отбор идёт по пробегу, затем по минутам: у tabu меньше километров при большем времени — по согласованному критерию выигрывает tabu.</p>
+  <h3>Тесты</h3>
+  <ul>
+    <li>наша часть: 19 тестов (<code>python3 -m unittest discover -s tests -t .</code>) — включая сверку всех 9 фикстур с эталоном и режимы отказов;</li>
+    <li>маршрутизация (участник 3): 8 тестов; распределение (участник 1): OK; оптимизация (участник 2): 17 тестов — все зелёные на одной ветке интеграции.</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <h2>10. Ограничения подхода</h2>
+  <ul>
+    <li>Перепланирование перестраивает только текущую ногу до следующей остановки — глобальная переупорядочка оставшихся перевозок на ходу не делается.</li>
+    <li>Если объезда нет, кандидат отбрасывается как <code>incomplete</code>; частичных решений с <code>unserved_stops</code> на выходе нет.</li>
+    <li><code>closed_edge_ids</code> — пересечение закрытий с непройденным остатком (правило оценщика), а не полный состав события, как в иллюстративном примере гайда.</li>
+    <li>Статическая оценка Tabu Search не учитывает закрытий: ранжирование кандидатов после проигрывания может измениться (на easy-кейсе статический фаворит становится худшим) — поэтому все кандидаты проигрываются заново.</li>
+    <li>Гарантии глобального оптимума методы (Greedy, Tabu Search, A*) не дают.</li>
+  </ul>
+</section>
+
+<section id="start">
+  <h2>11. Быстрый старт</h2>
+  <pre><code># 1. прогнать тесты нашей части
+python3 -m unittest discover -s tests -t .
+
+# 2. собрать решение (greedy или tabu)
+python3 solve.py benchmarks_v2/cases/edge_closure_detour.json \
+    --method greedy --output /tmp/introai-solution.json --verbose
+
+# 3. проверить официальным оценщиком
+python3 benchmarks_v2/benchmark.py evaluate \
+    benchmarks_v2/cases/edge_closure_detour.json /tmp/introai-solution.json \
+    --output /tmp/introai-metrics.json
+
+# 4. открыть визуализатор: vizualizator.html
+#    загрузить case JSON, Solution JSON и (опционально) reroute log</code></pre>
+  <p>Подробности для участника 5 — в <code>README_SIMULATION.md</code>; исходные требования — <code>distribution/04_SIMULATION.md</code> и контракты <code>distribution/00_TEAM_PLAN.md</code>.</p>
+</section>
+
+</main>
+
+<footer>
+  Часть участника 4 · Симуляция, перепланирование и решатель ·
+  <a href="https://github.com/DaniK-51/intro-to-ai-hackathon/pull/9">PR #9</a> ·
+  ветка <code>feat/simulation</code>
+</footer>
+
+</body>
+</html>

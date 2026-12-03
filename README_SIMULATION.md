@@ -2,7 +2,10 @@
 
 Replays stop plans on the road graph with parallel vans, rebuilds legs
 around edge closures while driving, and assembles verified Solution
-JSON for the official evaluator and the visualizer.
+JSON for the official evaluator and the visualizer. The presentable
+single-file walkthrough (pipeline, closure maneuvers with diagrams,
+CLI, statuses, results) is `SIMULATION_GUIDE.html` — it works offline,
+for the defense demo.
 
 ## Modules
 
