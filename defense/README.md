@@ -20,6 +20,32 @@
 
 Have the slide PDF, terminal and browser open before the defense. Preload the [fallback inputs](../demo/README.md#2-play-the-route) in case the live command is delayed. Keep five minutes free for questions after the 10-minute defense.
 
+## Slide 5 demo commands
+
+Run from the repository root:
+
+```bash
+sh demo/replay.sh
+open demo/visualizer.html
+```
+
+The second command opens the visualizer on macOS. You can also open the HTML file directly in a browser. Load these files in order, then click **Start**.
+
+| Visualizer control | File |
+|---|---|
+| Case JSON | `benchmarks_v2/cases/edge_closure_detour.json` |
+| Solution JSON | `/tmp/scooter-closure-demo/solution.json` |
+| Reroute log | `/tmp/scooter-closure-demo/solution.json.reroutes.json` |
+
+### Optional hard demo after Slide 5
+
+```bash
+python3 solve.py benchmarks_v2/cases/hard_morning_s77.json \
+  --method tabu --seed 42 --output /tmp/hard_s77_solution.json
+```
+
+In the same visualizer, load `benchmarks_v2/cases/hard_morning_s77.json` as **Case JSON**, `/tmp/hard_s77_solution.json` as **Solution JSON**, and `/tmp/hard_s77_solution.json.reroutes.json` as **Reroute log**. Click **Start**. Show the first four simulated minutes at 1× to catch both reroutes, then speed up playback.
+
 ## Questions to prepare for
 
 - **Why does makespan rise?** The final selector prioritizes distance. A shorter total route can concentrate work on one van and finish later. Every measured result still met its case’s deadline.

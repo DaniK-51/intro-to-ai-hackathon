@@ -122,18 +122,37 @@ slide(4, "Benchmark results", "Less driving, slightly later finish") {
 }
 
 slide(5, "Live demonstration", "A closure while a van is moving") {
-    block("Minute 1", "X → D closes while v0 is on A → X. The current edge traversal continues.", 54, 162, 393)
-    block("Minute 2", "v0 reaches X and replaces X → D with X → C → D. The driven prefix A → X is retained.", 489, 162, 414)
-    let routeRows = [
-        "v0   Pick up 6 at a, drop 6 at d  ·  A → X → C → D  ·  8 min  ·  3.40 km",
-        "v1   Pick up 6 at b, drop 6 at d  ·  B → D  ·  3 min  ·  1.50 km"
+    text("Minute 1", 54, 140, 400, 21, .bold, green)
+    text("X → D closes while v0 is on A → X. The van finishes the road it is on.",
+         54, 170, 400, 18)
+    text("Minute 2", 489, 140, 415, 21, .bold, green)
+    text("v0 reaches X and replans via C to D. The driven A → X segment stays in the route.",
+         489, 170, 415, 18)
+
+    box(54, 226, 852, 63, ink)
+    text("v0  ·  6 scooters  ·  A → X → C → D  ·  8 min  ·  3.40 km",
+         71, 233, 811, 17, .medium, .white)
+    text("v1  ·  6 scooters  ·  B → D  ·  3 min  ·  1.50 km",
+         71, 260, 811, 17, .medium, .white)
+    text("Official evaluator confirms completion, zero deficit, 8.0 min and 4.90 km.",
+         54, 299, 852, 19, .bold, green)
+
+    box(54, 337, 852, 146, line)
+    text("Run from the repo root", 70, 348, 238, 17, .bold)
+    text("sh demo/replay.sh", 70, 375, 238, 16, .medium)
+    text("Open demo/visualizer.html", 70, 405, 238, 15, .medium)
+    text("Load in order, then click Start", 314, 348, 575, 17, .bold)
+
+    let files = [
+        ("Case JSON", "benchmarks_v2/cases/edge_closure_detour.json"),
+        ("Solution JSON", "/tmp/scooter-closure-demo/solution.json"),
+        ("Reroute log", "/tmp/scooter-closure-demo/solution.json.reroutes.json")
     ]
-    box(54, 292, 852, 87, ink)
-    for (i, row) in routeRows.enumerated() {
-        text(row, 72, CGFloat(303 + i * 33), 812, 18, .medium, .white)
+    for (i, file) in files.enumerated() {
+        let y = CGFloat(377 + 27 * i)
+        text(file.0, 314, y, 117, 15, .semibold)
+        text(file.1, 434, y, 456, 15)
     }
-    text("Official evaluator: complete, zero deficit, 8.0 min, 4.90 km.", 54, 413, 852, 22, .bold, green)
-    text("The terminal shows the event and live replan. The visualizer plays the resulting paths.", 54, 455, 852, 16, .medium, muted)
 }
 
 slide(6, "Pros & cons", "What the prototype proves") {
